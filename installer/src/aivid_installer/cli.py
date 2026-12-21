@@ -20,6 +20,20 @@ from . import __version__
 from aivid_health.config import HTTPS_PORT, monitor_origin
 from .safety import clear_acl, private_tree, validate_layout, check_host_access, execution_diagnostics
 
+# Keep in sync with tools/host-check.sh. The bundled runtime and wheels need glibc >= 2.17.
+SUPPORTED_HOSTS = frozenset({
+    ("ubuntu", "18.04"), ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"),
+    ("debian", "12"),
+})
+SUPPORTED_HOSTS_TEXT = "Ubuntu 18.04/20.04/22.04/24.04/26.04 or Debian 12"
+
+
+def host_supported(os_release_text):
+    release = dict(line.split("=", 1) for line in os_release_text.splitlines() if "=" in line)
+    os_id = release.get("ID", "").strip('"')
+    os_version = release.get("VERSION_ID", "").strip('"')
+    return (os_id, os_version) in SUPPORTED_HOSTS
+
 
 def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, **kwargs)
@@ -133,11 +147,8 @@ def main(argv=None):
     if args.prefix and root == Path("/"):
         parser.error("An isolated prefix cannot be the filesystem root")
     if not args.no_systemd:
-        release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
-        os_id = release.get("ID", "").strip('"')
-        os_version = release.get("VERSION_ID", "").strip('"')
-        if (os_id, os_version) not in {("ubuntu", "22.04"), ("ubuntu", "24.04"), ("debian", "12")}:
-            parser.error("Supported system installations: Ubuntu 22.04/24.04 or Debian 12")
+        if not host_supported(Path("/etc/os-release").read_text()):
+            parser.error("Supported system installations: " + SUPPORTED_HOSTS_TEXT)
         if not Path("/run/systemd/system").is_dir():
             parser.error("System installation requires systemd running as the host init system")
     validate_layout(root)

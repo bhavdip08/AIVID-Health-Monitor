@@ -10,6 +10,6 @@ Open incidents remain open until confirmed recovery. Closed / recovered
 contains the last 90 days of confirmed recoveries. Email delivery is a
 separate log. Settings, history and server connections survive upgrades.
 
-Linux x86_64: Ubuntu 22.04/24.04 and Debian 12 with systemd.
-Ubuntu 20.04 is not supported by the bundled runtime dependency set.
+Linux x86_64: Ubuntu 18.04/20.04/22.04/24.04/26.04 and Debian 12 with systemd.
+The bundled runtime and dependency set need glibc 2.17 or newer.
 Service actions target only aivid-health.service.

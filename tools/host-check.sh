@@ -36,10 +36,15 @@ fi
 [[ "$(uname -m)" == x86_64 && "$(uname -s)" == Linux ]] || { echo 'Requires Linux x86_64.' >&2; exit 2; }
 # /etc/os-release is a trusted, root-managed OS file.
 . /etc/os-release
+# Keep in sync with SUPPORTED_HOSTS in installer/src/aivid_installer/cli.py.
 case "${ID:-}:${VERSION_ID:-}" in
-  ubuntu:22.04|ubuntu:24.04|debian:12) ;;
-  *) echo 'Unsupported host. This wheelhouse supports Ubuntu 22.04/24.04 and Debian 12 only; do not upgrade a production OS just to install this monitor. Supply --diagnose output for a matching build.' >&2; exit 2;;
+  ubuntu:18.04|ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:12) ;;
+  *) echo 'Unsupported host. This wheelhouse supports Ubuntu 18.04/20.04/22.04/24.04/26.04 and Debian 12 only; do not upgrade a production OS just to install this monitor. Supply --diagnose output for a matching build.' >&2; exit 2;;
 esac
+glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')"
+if [[ -n "${glibc}" ]] && ! printf '2.17\n%s\n' "${glibc}" | sort -V -C; then
+  echo "glibc ${glibc} is too old; the bundled runtime needs glibc 2.17 or newer." >&2; exit 2
+fi
 [[ -d /run/systemd/system ]] || { echo 'Host installation requires systemd. Use --prefix DIR --no-systemd only for isolated tests.' >&2; exit 2; }
 for command in runuser systemctl groupadd useradd usermod; do
   command -v "$command" >/dev/null || { echo "Required host command missing: $command. Nothing has been installed." >&2; exit 2; }

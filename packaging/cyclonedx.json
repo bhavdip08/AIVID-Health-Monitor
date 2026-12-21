@@ -54,13 +54,13 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "cbc77da8c523d5abd028635ba850a6966fcee2c82e2bf65a41d1d8afe0f98be9"
+          "content": "0e959b578856a3924bc0cbb710fc12c387b9412a951389f3ca61704a9e25f325"
         }
       ],
       "properties": [
         {
           "name": "aivid:wheel",
-          "value": "cryptography-49.0.0-cp311-abi3-manylinux_2_34_x86_64.whl"
+          "value": "cryptography-49.0.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
         }
       ]
     },

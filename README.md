@@ -66,12 +66,31 @@ The build tool generates new release manifests, signatures and checksums. Run
 or editing a signed installation tree makes its strict file verification fail;
 do not bypass that verification.
 
+### Can I run `install.sh` from a fresh clone?
+
+No. `install.sh` starts `tools/bootstrap.sh`, whose first step verifies the release
+signature. That step needs `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE_MANIFEST.json` and
+`RELEASE_MANIFEST.sig`. Those files are created at build time and are deliberately not
+in Git, so the script stops at step 1 before changing anything on the server. This
+ensures servers only install code that was signed with your key and has not changed.
+
+Build a signed release first (on GitHub Actions, or locally on Ubuntu; see
+[docs/DEPLOY.md](docs/DEPLOY.md)), then choose one:
+
+| You want | Do this |
+| --- | --- |
+| Install on several servers | `bash deploy/deploy.sh install <release-folder>` |
+| Install on one server | Copy `AIVID-Health-Monitor.run` to the server and run `sudo bash AIVID-Health-Monitor.run` |
+| Use `install.sh` itself | Extract the built `aivid-health-*.tar.gz` and run `sudo bash install.sh` inside that extracted folder, not in the clone |
+
 ## Develop and test
 
 See [the development guide](docs/DEVELOPMENT.md) for an offline setup, test
 commands and signed-release builds. The shipped offline dependencies target
 Linux x86_64 and CPython 3.12. The monitor's supported host installations are
-Ubuntu 22.04/24.04 and Debian 12 with systemd.
+Ubuntu 18.04, 20.04, 22.04, 24.04 and 26.04, and Debian 12, with systemd. The bundled
+runtime and wheels need glibc 2.17 or newer. On Ubuntu 18.04/20.04 (cgroup v1) the
+service's memory cap is applied through `MemoryLimit`.
 
 [Release verification](docs/RELEASE_VERIFICATION.txt) describes the unit, interface
 logic and three-node SMTP/lifecycle checks for this build. The report delivered

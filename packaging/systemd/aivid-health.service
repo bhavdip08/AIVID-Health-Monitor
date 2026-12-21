@@ -21,6 +21,9 @@ CPUQuota=20%
 MemoryAccounting=true
 MemoryHigh=256M
 MemoryMax=384M
+# MemoryHigh/MemoryMax need the unified cgroup hierarchy. Ubuntu 18.04/20.04 default to
+# cgroup v1, where only MemoryLimit applies. Newer systemd ignores it with a warning.
+MemoryLimit=384M
 TasksMax=64
 UMask=0077
 NoNewPrivileges=true
