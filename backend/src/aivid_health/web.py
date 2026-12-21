@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, prometheus
 from .config import Config, validate_settings, monitor_origin
 from .engine import Engine, authenticate_peer
 from .store import Store
@@ -146,6 +146,17 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
     def ready():
         healthy = eng.last_tick > time.time() - max(30, cfg.interval * 4) and not eng.last_error
         return JSONResponse({"ready": healthy}, status_code=200 if healthy else 503)
+
+    @app.get("/metrics")
+    def prometheus_metrics(request: Request):
+        # Off until `aivid-healthctl metrics-token` stores a token digest; read per request so
+        # enabling, rotating or disabling needs no restart.
+        digest = prometheus.stored_digest(cfg)
+        if digest is None:
+            raise HTTPException(404, "Metrics are disabled")
+        if not prometheus.authorized(digest, request.headers.get("authorization")):
+            return JSONResponse({"detail": "Metrics token required"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        return Response(prometheus.render(cfg, eng, db.record()), media_type=prometheus.CONTENT_TYPE)
 
     @app.post("/api/login")
     async def login(request: Request):

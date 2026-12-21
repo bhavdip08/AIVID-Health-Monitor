@@ -1,0 +1,105 @@
+{
+  "__inputs": [
+    {"name": "DS_PROMETHEUS", "label": "Prometheus", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus"}
+  ],
+  "title": "AIVID Health Monitor",
+  "uid": "aivid-health",
+  "tags": ["aivid", "health"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {"from": "now-6h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "node_name", "label": "Server", "type": "query",
+        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+        "query": {"query": "label_values(aivid_build_info, node_name)", "refId": "q"},
+        "definition": "label_values(aivid_build_info, node_name)",
+        "multi": true, "includeAll": true, "current": {"text": "All", "value": "$__all"}, "refresh": 2, "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Servers online (as seen by each monitor)",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "min by (peer_name) (aivid_peer_up)", "legendFormat": "{{peer_name}}"}],
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red"}, "1": {"text": "UP", "color": "green"}}}], "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "textMode": "value_and_name"}
+    },
+    {
+      "id": 2, "type": "stat", "title": "Open incidents",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "max by (severity) (aivid_open_incidents)", "legendFormat": "{{severity}}"}],
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}]}}, "overrides": []},
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "colorMode": "background", "textMode": "value_and_name"}
+    },
+    {
+      "id": 3, "type": "stat", "title": "Alert sender",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_is_alert_sender == 1", "legendFormat": "{{node_name}}"}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "textMode": "name"}
+    },
+    {
+      "id": 4, "type": "stat", "title": "Monitor version",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_build_info{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{version}}"}],
+      "options": {"reduceOptions": {"calcs": ["lastNotNull"]}, "textMode": "name"}
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "CPU %",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_cpu_percent{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Memory %",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_memory_percent{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Disk used %",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_disk_percent{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{path}}"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "GPU utilization %",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_gpu_utilization_percent{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{gpu_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "GPU memory %",
+      "gridPos": {"x": 0, "y": 20, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_gpu_memory_percent{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{gpu_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []}
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "GPU temperature",
+      "gridPos": {"x": 8, "y": 20, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_gpu_temperature_celsius{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{gpu_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "celsius"}, "overrides": []}
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "GPU power",
+      "gridPos": {"x": 16, "y": 20, "w": 8, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"refId": "A", "expr": "aivid_gpu_power_watts{node_name=~\"$node_name\"}", "legendFormat": "{{node_name}} {{gpu_name}}"}],
+      "fieldConfig": {"defaults": {"unit": "watt"}, "overrides": []}
+    }
+  ]
+}

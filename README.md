@@ -20,6 +20,8 @@ dependency files needed to rebuild it. Application source matches that release.
   when only one eligible local address exists.
 - Monitor data in `/opt/aivid-healthmonitor/data`.
 - One HTTPS listener on 8282; SMTP connects outbound to the configured relay.
+- Optional, token-protected Prometheus `/metrics` for Grafana, off until enabled with
+  `sudo aivid-healthctl metrics-token`. See [docs/GRAFANA.md](docs/GRAFANA.md).
 
 The monitor is a standalone systemd service. It does not manage Kubernetes
 workloads, restart container runtimes or modify firewall rules.
