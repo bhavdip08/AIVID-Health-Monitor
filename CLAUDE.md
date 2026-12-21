@@ -71,9 +71,14 @@ Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, 
 
 - **Test server:** `avaada@192.168.112.151`, Ubuntu 20.04 (glibc 2.31, cgroup v1). SSH key login
   works; `sudo` needs a password. It also runs Docker, Kubernetes and Elasticsearch: be careful.
-  The monitor is installed there as build `1.1.0-avaada.1`, listening on `192.168.112.151:8282`
-  only. Build tools are in `~/aivid-build`.
+  The monitor is installed there as build `1.1.0-avaada.2` (commit `6d69487`, includes `/metrics`;
+  the previous `1.1.0-avaada.1` is kept as a release), listening on `192.168.112.151:8282` only.
+  Build tools are in `~/aivid-build`. The next build there must use a new ID, such as `1.1.0-avaada.3`.
+- **Metrics on the test server are enabled.** `/metrics` answers 401 without the token. The
+  token is held by the owner (not in Git or these notes); `sudo aivid-healthctl metrics-token`
+  replaces it if lost. Single server only, so no offline alerts; SMTP is not set up yet.
 - **Release signing key:** `~/.config/aivid-health-release/signing-key.pem` on that server
   (RSA-3072). Public key SHA-256: `86cd135dad967543165cefc251a3bef9d3d6e7b1025b2e7e3d4646784e9f88ea`.
   Every future upgrade must be signed with this key. Its backup is the owner's responsibility.
 - Grafana and Prometheus are not installed yet; `docs/GRAFANA.md` covers connecting them later.
+  A successful scrape with the real token has not been verified yet.
