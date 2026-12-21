@@ -55,6 +55,39 @@ Download the release files into a folder, for example `~/aivid-release/`:
 gh release download v1.1.0-2 -D ~/aivid-release
 ```
 
+## Alternative: build locally without GitHub
+
+Use this to keep the signing key off GitHub, or to build without network access. Build on
+the Ubuntu admin machine from the repository root. The release must still be signed,
+because every server checks the signature before installing.
+
+One-time setup of the bundled Python and offline dependencies:
+```bash
+mkdir -p .build/python
+tar -xzf packaging/runtime/cpython-*.tar.gz --strip-components=1 -C .build/python
+.build/python/bin/python3 -m venv .venv
+.venv/bin/python -m pip install --no-index --require-hashes \
+  --find-links packaging/wheelhouse -r requirements.lock
+```
+
+Each build, from a committed, clean export. Use a new build ID and export folder every time;
+the installer refuses a build ID that is already installed on a server.
+```bash
+BUILD_ID=1.1.0-local.1
+mkdir -p ".build/src-${BUILD_ID}" dist
+git archive HEAD | tar -x -C ".build/src-${BUILD_ID}"
+.venv/bin/python tools/build_release.py --source ".build/src-${BUILD_ID}" \
+  --runtime-dir packaging/runtime --wheelhouse packaging/wheelhouse \
+  --signing-key ~/.config/aivid-health-release/signing-key.pem \
+  --build-id "${BUILD_ID}" --output "dist/aivid-health-${BUILD_ID}.tar.gz"
+.venv/bin/python tools/build_easy_installer.py \
+  "dist/aivid-health-${BUILD_ID}.tar.gz" dist/AIVID-Health-Monitor.run
+```
+
+Then use `dist/` as the release folder in the commands below, for example
+`bash deploy/deploy.sh install dist/`. Remove older builds' `aivid-health-*.tar.gz` from
+`dist/` first, so the script picks up the new one.
+
 ## First install
 
 ```bash
