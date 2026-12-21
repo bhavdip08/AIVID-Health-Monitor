@@ -58,3 +58,7 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/
+
+# Deployment inventory and generated cluster keys (private)
+/deploy/servers.conf
+/deploy/cluster/

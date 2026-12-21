@@ -1,0 +1,89 @@
+# Fast deployment
+
+The process has two automated parts:
+
+1. **GitHub Actions builds, tests and signs** `AIVID-Health-Monitor.run` when you push a tag.
+2. **`deploy/deploy.sh` installs it on all servers in one command.** The servers come up
+   already paired with each other, so you don't pair them in the dashboard.
+
+The only manual step left is entering SMTP settings once in a dashboard.
+
+## One-time setup (about 15 minutes)
+
+**1. Create the release signing key** on a Linux/WSL machine, using the snippet in
+[DEVELOPMENT.md](DEVELOPMENT.md#build-a-signed-offline-release). Back the key up.
+
+**2. Store the key in GitHub.** Go to the repository → Settings → Secrets and variables →
+Actions → New repository secret:
+- Name: `RELEASE_SIGNING_KEY`
+- Value: the full contents of `signing-key.pem`
+
+**3. Set up the admin machine.** Use Linux x86_64 or WSL2 on Windows. It needs `ssh`,
+`scp`, `openssl`, `sha256sum` and `tar`, plus SSH key access to every server. `sudo`
+may prompt for a password; the script opens an interactive terminal for that.
+
+**4. List your servers:**
+```bash
+cp deploy/servers.conf.example deploy/servers.conf   # then edit: id, ssh target, IP
+```
+The first line has alert-sender priority 1. Use at least 3 servers. Open TCP 8282 between
+all servers and from admin machines.
+
+## Every release (about 5 minutes)
+
+```bash
+git tag v1.1.0-2 && git push origin v1.1.0-2
+```
+GitHub Actions runs the unit tests, builds and signs the installer, and attaches these
+files to a GitHub Release:
+- `AIVID-Health-Monitor.run` and `.run.sha256`
+- `aivid-health-*.tar.gz` and its `.sha256`
+
+You can also start a build without a tag from the Actions tab (**Run workflow**).
+
+Download the release files into a folder, for example `~/aivid-release/`:
+```bash
+gh release download v1.1.0-2 -D ~/aivid-release
+```
+
+## First install
+
+```bash
+bash deploy/deploy.sh install ~/aivid-release
+```
+For each server, the script:
+1. Generates the cluster keys once, in `deploy/cluster/`.
+2. Copies the installer and that server's config to the server.
+3. Runs the installer's `--check`, then installs.
+4. Waits until the service is active and HTTPS 8282 answers before moving to the next server.
+
+When it finishes:
+- Log in at `https://<server-ip>:8282` with the `admin` password from
+  `deploy/cluster/<id>/credentials.txt`, and change the password.
+- Enter SMTP settings once. They replicate to the other servers. Send a test email.
+- **Back up `deploy/cluster/` privately.** It contains the cluster CA key. It is in
+  `.gitignore`; never commit it.
+
+## Upgrades
+
+```bash
+bash deploy/deploy.sh upgrade ~/aivid-release
+```
+Servers are upgraded one at a time, in reverse priority order, so standbys go first and the
+sender goes last. Each server must be healthy before the script moves on. Configuration,
+logins, pairing and history are kept. If one server fails, the script stops and leaves
+the remaining servers untouched.
+
+## Check all servers
+
+```bash
+bash deploy/deploy.sh status
+```
+
+## Notes
+- **Try the first rollout on 3 test VMs first.** The pre-paired flow uses the bundled
+  `prepare-cluster.sh`. The dashboard pairing flow is still available if you prefer it.
+- **To add a server to an existing cluster,** pair it in the dashboard (Server setup).
+  `deploy.sh install` refuses to reuse `deploy/cluster/` if a listed server has no config there.
+- **The installer's signature check is never bypassed.** The CI builds from `git archive`,
+  so local files cannot get into a release.

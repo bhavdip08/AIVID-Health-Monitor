@@ -42,6 +42,12 @@ this package. Password strings in tests are synthetic test fixtures.
 
 ## Install on a server
 
+**Fastest path:** tag a release so GitHub Actions builds the signed installer, then
+run `deploy/deploy.sh install` to install a pre-paired cluster on every server in one
+command. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
+Manual install of a single server:
+
 Use the signed `AIVID-Health-Monitor.run` and its matching
 checksum, or build a new signed release using the development guide.
 
