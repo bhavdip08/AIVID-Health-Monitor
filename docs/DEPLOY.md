@@ -10,16 +10,25 @@ The only manual step left is entering SMTP settings once in a dashboard.
 
 ## One-time setup (about 15 minutes)
 
-**1. Create the release signing key** on a Linux/WSL machine, using the snippet in
-[DEVELOPMENT.md](DEVELOPMENT.md#build-a-signed-offline-release). Back the key up.
+**1. Create the release signing key** on your Ubuntu admin machine. Back the key up
+privately; every future release must be signed with it.
+```bash
+install -d -m 700 ~/.config/aivid-health-release
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
+  -out ~/.config/aivid-health-release/signing-key.pem
+chmod 600 ~/.config/aivid-health-release/signing-key.pem
+```
 
-**2. Store the key in GitHub.** Go to the repository → Settings → Secrets and variables →
-Actions → New repository secret:
-- Name: `RELEASE_SIGNING_KEY`
-- Value: the full contents of `signing-key.pem`
+**2. Store the key in GitHub** as the Actions secret `RELEASE_SIGNING_KEY`:
+```bash
+gh secret set RELEASE_SIGNING_KEY < ~/.config/aivid-health-release/signing-key.pem
+```
+Or use the repository's Settings → Secrets and variables → Actions → New repository
+secret, and paste the full contents of `signing-key.pem`.
 
-**3. Set up the admin machine.** Use Linux x86_64 or WSL2 on Windows. It needs `ssh`,
-`scp`, `openssl`, `sha256sum` and `tar`, plus SSH key access to every server. `sudo`
+**3. Set up the admin machine.** Use an Ubuntu x86_64 machine. It needs `ssh`, `scp`,
+`openssl`, `sha256sum` and `tar` (all present on a standard Ubuntu install), plus SSH
+key access to every server. `sudo`
 may prompt for a password; the script opens an interactive terminal for that.
 
 **4. List your servers:**

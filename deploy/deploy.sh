@@ -9,7 +9,7 @@
 #   AIVID-Health-Monitor.run, AIVID-Health-Monitor.run.sha256, aivid-health-*.tar.gz
 #
 # Servers are listed in deploy/servers.conf (copy servers.conf.example).
-# Run from Linux x86_64 or WSL2 with ssh/scp access to every server.
+# Run from an Ubuntu (x86_64) admin machine with ssh/scp access to every server.
 set -Eeuo pipefail
 umask 077
 
