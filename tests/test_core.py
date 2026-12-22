@@ -190,6 +190,10 @@ class AsyncTests(Fixture, unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("password_encrypted",r3.text)
             self.assertEqual((await client.get("/peer/snapshot")).status_code,401)
             self.assertEqual((await client.get("/static/app.js")).status_code,200)
+            theme=await client.get("/static/theme.css")
+            self.assertEqual(theme.status_code,200)
+            self.assertIn("text/css",theme.headers["content-type"])
+            self.assertIn('href="/static/theme.css"',(await client.get("/")).text)
 
     async def test_login_rate_limit_and_cross_origin(self):
         app=create_app(config=self.config,store=self.store,engine=self.engine,start_engine=False)

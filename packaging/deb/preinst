@@ -1,0 +1,16 @@
+#!/bin/sh
+# Refuse early, before any file changes, when this build could not be activated.
+set -e
+ROOT="${DPKG_ROOT:-}"
+BUILD_ID="@@BUILD_ID@@"
+RELEASE="$ROOT/opt/aivid-health/releases/$BUILD_ID"
+case "$1" in
+  install|upgrade)
+    if [ -d "$RELEASE" ] && [ "$(readlink -f "$ROOT/opt/aivid-health/current")" != "$(readlink -f "$RELEASE")" ]; then
+      echo "Build $BUILD_ID was installed here before and another build is running now." >&2
+      echo "Going back to an earlier build is not supported. Install a newer package instead." >&2
+      exit 1
+    fi
+    ;;
+esac
+exit 0

@@ -19,3 +19,4 @@
 *.png binary
 *.jpg binary
 *.webp binary
+packaging/deb/* text eol=lf

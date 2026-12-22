@@ -1,6 +1,17 @@
 AIVID HEALTH MONITOR 1.1.0
 Build 1.1.0-20261009.incidents1 | 9 October 2026
 
+NEXT BUILD: WIDER HOST SUPPORT
+Supported hosts are now Ubuntu 18.04, 20.04, 22.04, 24.04 and 26.04, and Debian 12,
+on Linux x86_64 with systemd. The bundled cryptography wheel is the manylinux2014
+build (glibc 2.17 or newer) instead of the manylinux_2_34 build, so the same
+offline package runs on older Ubuntu releases. The host check also rejects
+glibc older than 2.17. The service unit adds MemoryLimit=384M so the memory cap
+also applies on cgroup v1 hosts (Ubuntu 18.04/20.04 by default); newer systemd
+logs a harmless warning for it. Ubuntu 18.04 runs systemd 237, which ignores
+RestrictSUIDSGID with a warning; the other hardening settings still apply.
+The notes below for build 1.1.0-20261009.incidents1 describe its own host support.
+
 INCIDENT MANAGEMENT
 The sidebar now opens Incidents. Open means an issue is still awaiting confirmed
 recovery. Closed / recovered shows confirmed recoveries from the last 90 days.

@@ -1,0 +1,91 @@
+name: Build signed installer
+
+# Push a tag such as v1.1.0-2 (or run manually) to test, build and sign
+# AIVID-Health-Monitor.run and its .deb package. The result is attached to a GitHub Release
+# and kept as a workflow artifact.
+#
+# One-time setup: add the repository secret RELEASE_SIGNING_KEY containing the
+# PEM text of your private RSA-3072 release key (see docs/DEPLOY.md).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up bundled Python and offline dependencies
+        run: |
+          mkdir -p .build/python
+          tar -xzf packaging/runtime/cpython-3.12.13+20260718-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz \
+            --strip-components=1 -C .build/python
+          .build/python/bin/python3 -m venv .venv
+          .venv/bin/python -m pip install --no-index --require-hashes \
+            --find-links packaging/wheelhouse -r requirements.lock
+          .venv/bin/python -m pip check
+
+      - name: Run unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          export PYTHONPATH="$PWD/backend/src:$PWD/installer/src"
+          .venv/bin/python -m unittest discover -s tests -p 'test_*.py' -q
+
+      - name: Compute build ID
+        id: meta
+        run: |
+          version="$(cat VERSION)"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            suffix="${GITHUB_REF_NAME#v}"
+          else
+            suffix="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          fi
+          suffix="${suffix//[^A-Za-z0-9._-]/-}"
+          echo "build_id=${version}-ci.${suffix}" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed release from a clean export
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          BUILD_ID: ${{ steps.meta.outputs.build_id }}
+        run: |
+          [[ -n "${RELEASE_SIGNING_KEY}" ]] || { echo "Secret RELEASE_SIGNING_KEY is not set" >&2; exit 1; }
+          umask 077
+          key_dir="$(mktemp -d)"
+          printf '%s\n' "${RELEASE_SIGNING_KEY}" > "${key_dir}/signing-key.pem"
+          mkdir -p .build/release-source dist
+          git archive --format=tar HEAD | tar -x -C .build/release-source
+          .venv/bin/python tools/build_release.py \
+            --source .build/release-source \
+            --runtime-dir packaging/runtime \
+            --wheelhouse packaging/wheelhouse \
+            --signing-key "${key_dir}/signing-key.pem" \
+            --build-id "${BUILD_ID}" \
+            --output "dist/aivid-health-${BUILD_ID}.tar.gz"
+          rm -rf -- "${key_dir}"
+          .venv/bin/python tools/build_easy_installer.py \
+            "dist/aivid-health-${BUILD_ID}.tar.gz" dist/AIVID-Health-Monitor.run
+          .venv/bin/python tools/build_deb.py dist/AIVID-Health-Monitor.run dist
+          (cd dist && sha256sum "aivid-health-${BUILD_ID}.tar.gz" > "aivid-health-${BUILD_ID}.tar.gz.sha256")
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aivid-health-${{ steps.meta.outputs.build_id }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --title "AIVID Health Monitor ${{ steps.meta.outputs.build_id }}" \
+            --notes "Signed offline installer. Deploy with deploy/deploy.sh (see docs/DEPLOY.md)."

@@ -1,0 +1,28 @@
+#!/bin/sh
+# An existing monitor is updated by its own signed installer, which verifies the release and
+# restores the previous build if the new one does not start. A new server is set up separately,
+# because a package must not stop to ask for an address and a password.
+set -e
+ROOT="${DPKG_ROOT:-}"
+RUN="$ROOT/usr/lib/aivid-health-monitor/AIVID-Health-Monitor.run"
+case "$1" in
+  configure)
+    if [ -e "$ROOT/etc/aivid-health/node.json" ] && {
+         [ -e "$ROOT/opt/aivid-health/current/release.json" ] ||
+         [ -e "$ROOT/opt/aivid-healthmonitor/data/monitor.sqlite3" ]; }; then
+      set --
+      if [ -n "$ROOT" ]; then set -- --prefix "$ROOT" --no-systemd; fi
+      if ! bash "$RUN" "$@" </dev/null; then
+        echo "The monitor was not updated; see the message above. An earlier build keeps running if there was one." >&2
+        echo "After fixing the cause, run: sudo dpkg --configure aivid-health-monitor" >&2
+        exit 1
+      fi
+    else
+      echo
+      echo "AIVID Health Monitor is unpacked but not set up yet. To finish, run:"
+      echo "  sudo aivid-health-setup"
+      echo
+    fi
+    ;;
+esac
+exit 0

@@ -15,7 +15,8 @@ function observation(row) {
     if (row.value == null) return "Value unavailable";
     const base = row.metric.split(":")[0];
     if (base === "availability") return row.value ? "Server unreachable" : "Server reachable";
-    if (base === "sensor_error") return row.value ? "Sensor unavailable" : "Sensor available";
+    if (base === "ssh") return row.value ? "SSH not answering" : "SSH answering";
+    if (base === "sensor_error" || typeof row.value === "boolean") return row.value ? "Sensor unavailable" : "Sensor available";
     return Number(row.value).toFixed(1) + (base === "gpu_temperature" ? " °C" : "%");
 }
 function chooseIncidentTab(tab) {

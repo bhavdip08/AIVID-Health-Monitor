@@ -79,6 +79,13 @@ def choose_login(credentials_file=None, *, input_fn=input, password_fn=getpass.g
         if credentials_file.stat().st_mode & 0o077:
             raise ValueError('Credentials file must be private: chmod 600 the file before installation')
         values = json.loads(credentials_file.read_text())
+        if 'password_hash' in values:
+            # Copied from another server's dashboard login, so both share one login.
+            hashed = values['password_hash']
+            salt, _, digest = hashed.partition(':') if isinstance(hashed, str) else ('', '', '')
+            if len(salt) != 32 or len(digest) != 128 or any(ch not in '0123456789abcdef' for ch in salt + digest):
+                raise ValueError('Credentials file has an invalid password hash')
+            return validate_username(values['username']), hashed
         return validate_username(values['username']), password_hash(values['password'])
     if not sys.stdin.isatty():
         raise ValueError('Run in a terminal to choose your login ID and password, or use a private --credentials-file')
@@ -180,15 +187,9 @@ def main(argv=None):
         print('\nAIVID Health Monitor is installed.\nDashboard: ' + local['url'])
         print('Login ID: ' + username + ' | Use the password you chose (existing login retained on upgrade).')
         print('Data: ' + str(state) + '\nLocal disks are detected automatically.')
-        command = [str(root / 'opt/aivid-health/current/venv/bin/python'), '-m', 'aivid_health.cli', 'pair-code', '--config', str(existing)]
-        if not a.no_systemd: command = ['runuser', '-u', 'aivid-health', '--', *command]
         if len(c['nodes']) == 1:
-            result = subprocess.run(command, capture_output=True, text=True)
-            if result.returncode == 0:
-                print('\nPairing code (private; expires in one hour):\n' + result.stdout.strip())
-                print('The same code is in Dashboard > Setup. Paste it on the current alert sender to add this server.')
-            else:
-                print('Pairing is unavailable while email is enabled or a server change is pending. Open Dashboard > Setup.')
+            print('\nTo add this server to a cluster: on the alert sender dashboard open Server setup >'
+                  ' Add a server automatically and enter this server\'s SSH login. It is paired without reinstalling.')
         else:
             print('This server is already paired. Manage its directory in Dashboard > Setup.')
         print('Public TLS certificate: ' + str(existing.parent / c['cert_file']))

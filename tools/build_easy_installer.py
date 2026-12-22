@@ -40,7 +40,8 @@ echo "@@HASH@@  ${TEMP_DIR}/release.tar.gz" | sha256sum --check --status || {
   echo "Installer is damaged. Download a fresh copy." >&2; exit 2;
 }
 tar -xzf "${TEMP_DIR}/release.tar.gz" -C "${TEMP_DIR}" --no-same-owner --same-permissions
-bash "${TEMP_DIR}/@@ROOT@@/install.sh" "$@"
+# The installer keeps a copy of this file so the dashboard can install the same build on new servers.
+AIVID_INSTALLER_FILE="$(readlink -f -- "$0")" bash "${TEMP_DIR}/@@ROOT@@/install.sh" "$@"
 exit $?
 __AIVID_ARCHIVE_BELOW__
 '''

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Upgrades keep the monitor running; its installer restarts it. Only a removal stops it.
+set -e
+ROOT="${DPKG_ROOT:-}"
+if [ "$1" = remove ] && [ -z "$ROOT" ] && [ -d /run/systemd/system ] &&
+   [ -e /etc/systemd/system/aivid-health.service ]; then
+  systemctl stop aivid-health.service
+  systemctl disable aivid-health.service >/dev/null 2>&1 || true
+fi
+exit 0

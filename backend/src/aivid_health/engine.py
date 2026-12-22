@@ -25,6 +25,37 @@ from .presentation import normalize_settings, event_view, server_name
 LOG = logging.getLogger("aivid.health")
 
 
+def smtp_secret(smtp):
+    """The encrypted secret for the chosen sign-in: the client secret for Microsoft 365, else the password."""
+    return smtp.get("oauth_secret_encrypted", "") if smtp.get("auth") == "oauth_m365" else smtp["password_encrypted"]
+
+
+def alert_recipients(settings, event):
+    """(To, Cc) for an event: the server's own recipients To with the defaults in Cc,
+    or the defaults To when the server has none. Test emails always go To the defaults."""
+    default = list(settings["smtp"]["recipients"])
+    own = [] if event.get("kind") == "test" else list((settings.get("server_recipients") or {}).get(event.get("node"), []))
+    if not own:
+        return default, []
+    lowered = {a.lower() for a in own}
+    return own, [a for a in default if a.lower() not in lowered]
+
+
+def ssh_detail(sample):
+    ssh = (sample or {}).get("ssh") or {}
+    return ("SSH is not answering on this server (checked locally by its monitor); remote logins may fail. "
+            + (ssh.get("detail") or "No detail reported"))
+
+
+def service_detail(sample, resource):
+    from .collectors import service_resource
+    for service in (sample or {}).get("services") or []:
+        if service_resource(service) == resource:
+            return (f"{service['name']} is not answering on TCP port {service['port']} on this server "
+                    f"(checked locally by its monitor). " + (service.get("detail") or ""))
+    return "The service is not answering on this server"
+
+
 def signed_headers(config, method, path, body=b""):
     stamp, nonce = str(int(time.time())), secrets.token_hex(16)
     raw = b"\n".join([method.encode(), path.encode(), config.node_id.encode(), stamp.encode(), nonce.encode(), body])
@@ -306,7 +337,7 @@ class Engine:
                 if observed <= incident.get("last_observed", -1):
                     continue
                 incident["last_observed"] = observed
-                if metric in ("availability", "sensor_error"):
+                if metric in ("availability", "sensor_error", "ssh_service", "service_down"):
                     severity = "critical" if value else "healthy"
                     healthy = not value
                 else:
@@ -322,7 +353,7 @@ class Engine:
                     if incident["bad"] >= required:
                         kind = "open" if not incident["active"] else "escalated" if severity == "critical" and incident["severity"] == "warning" else None
                         if kind:
-                            detail = "Unreachable from two independent monitors; power loss and network failure cannot be distinguished" if metric == "availability" else f"{resource}: {value}; configured limit: {settings['thresholds'].get(metric, 'collector error')}"
+                            detail = "Unreachable from two independent monitors; power loss and network failure cannot be distinguished" if metric == "availability" else ssh_detail(node["sample"]) if metric == "ssh_service" else service_detail(node["sample"], resource) if metric == "service_down" else f"{resource}: {value}; configured limit: {settings['thresholds'].get(metric, 'collector error')}"
                             from .incidents import episode_context
                             event = self.new_event(node, resource, kind, severity, detail)
                             identifier, opened = (event["id"], event["created_at"]) if kind == "open" else episode_context(record, node["id"], resource, incident)
@@ -336,7 +367,8 @@ class Engine:
                     if incident["active"] and incident["good"] >= settings["recovery_samples"]:
                         from .incidents import episode_context
                         identifier, opened = episode_context(record, node["id"], resource, incident)
-                        event = self.new_event(node, resource, "recovered", "info", f"{resource} recovered; current value: {value}")
+                        event = self.new_event(node, resource, "recovered", "info",
+                                               "SSH is answering again" if metric == "ssh_service" else f"{resource.partition(':')[2]} is answering again" if metric == "service_down" else f"{resource} recovered; current value: {value}")
                         event.update(incident_id=identifier, incident_opened_at=opened,
                                      incident_severity=incident["severity"], observed_value=value)
                         record["events"].append(event)
@@ -344,6 +376,22 @@ class Engine:
                                         incident_id=identifier, opened_at=opened, resolved_at=event["created_at"])
                 else:
                     incident.update(bad=0, good=0, candidate="healthy")
+            # A service taken off the list closes its open incident instead of leaving it open forever.
+            if node["sample"] is not None and "services" in node["sample"] and (node["local"] or node["status"] == "online"):
+                prefix = node["id"] + "/service:"
+                for key, incident in record["incidents"].items():
+                    resource = key[len(node["id"]) + 1:]
+                    if not key.startswith(prefix) or not incident.get("active") or resource in values:
+                        continue
+                    from .incidents import episode_context
+                    identifier, opened = episode_context(record, node["id"], resource, incident)
+                    event = self.new_event(node, resource, "recovered", "info",
+                                           f"{resource.partition(':')[2]} is no longer monitored on this server")
+                    event.update(incident_id=identifier, incident_opened_at=opened,
+                                 incident_severity=incident["severity"], observed_value=None)
+                    record["events"].append(event)
+                    incident.update(active=False, bad=0, good=0, candidate="healthy", peak_severity=incident["severity"],
+                                    severity="healthy", incident_id=identifier, opened_at=opened, resolved_at=event["created_at"])
         # Keep unresolved delivery records; retain completed event history for 90 days.
         record["events"] = [e for e in record["events"] if e["created_at"] > time.time() - 90 * 86400 or e["status"] not in ("sent", "cancelled")]
         if len(canonical(record)) > 3_000_000:
@@ -360,11 +408,15 @@ class Engine:
                 return
             record = self.store.record()
             event = next(e for e in record["events"] if e["id"] == event_id)
-            event.update(status="sending", attempts=event["attempts"] + 1, sender=self.config.node_id, sender_name=self.config.local["name"])
+            to, cc = alert_recipients(settings, event)
+            # Record who it went to, so the delivery log shows the routing that was used.
+            event.update(status="sending", attempts=event["attempts"] + 1, sender=self.config.node_id, sender_name=self.config.local["name"],
+                         mail_to=to, mail_cc=cc)
             if not await self.replicate(record):
                 return
             try:
-                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, smtp, self.config.decrypt(smtp["password_encrypted"]), self.config.local["name"])
+                routed = {**smtp, "recipients": to, "cc": cc}
+                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, routed, self.config.decrypt(smtp_secret(smtp)), self.config.local["name"])
                 event.update(status="sent", detail_delivery=result["detail"], sent_at=time.time())
             except MailError as exc:
                 event.update(status="uncertain" if exc.uncertain else "retry", detail_delivery=str(exc),
@@ -379,6 +431,10 @@ class Engine:
     async def tick(self):
         await self.membership.progress()
         if not self.sample or time.time() - self.sample["sampled_at"] >= self.config.data.get("metrics_seconds", self.config.interval):
+            try:
+                self.collector.services = self.settings().get("server_services", {}).get(self.config.node_id, [])
+            except Exception:  # an unreadable settings record must not stop collection
+                LOG.exception("Could not read the service list")
             self.sample = await asyncio.to_thread(self.collector.collect)
         self.last_tick = time.time()
         await asyncio.gather(*(self.poll(n) for n in self.peers))

@@ -20,6 +20,20 @@ from . import __version__
 from aivid_health.config import HTTPS_PORT, monitor_origin
 from .safety import clear_acl, private_tree, validate_layout, check_host_access, execution_diagnostics
 
+# Keep in sync with tools/host-check.sh. The bundled runtime and wheels need glibc >= 2.17.
+SUPPORTED_HOSTS = frozenset({
+    ("ubuntu", "18.04"), ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"),
+    ("debian", "12"),
+})
+SUPPORTED_HOSTS_TEXT = "Ubuntu 18.04/20.04/22.04/24.04/26.04 or Debian 12"
+
+
+def host_supported(os_release_text):
+    release = dict(line.split("=", 1) for line in os_release_text.splitlines() if "=" in line)
+    os_id = release.get("ID", "").strip('"')
+    os_version = release.get("VERSION_ID", "").strip('"')
+    return (os_id, os_version) in SUPPORTED_HOSTS
+
 
 def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, **kwargs)
@@ -97,6 +111,23 @@ def check_network_migration(state):
             raise ValueError('Finish the pending server change on the previous build before upgrading to port 8282. Keep all members online.')
 
 
+KEPT_INSTALLER = "AIVID-Health-Monitor.run"
+
+
+def keep_installer(target):
+    """Keep the .run this build came from, so the dashboard can install it on new servers."""
+    source = os.environ.get("AIVID_INSTALLER_FILE")
+    if not source:
+        return
+    try:
+        path = Path(source)
+        if path.is_file() and path.stat().st_size < 1024 ** 3:
+            shutil.copyfile(path, target / KEPT_INSTALLER)
+            (target / KEPT_INSTALLER).chmod(0o644)
+    except OSError as exc:
+        print(f"Note: could not keep a copy of the installer ({exc}); adding servers from the dashboard needs it.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aivid-installer")
     parser.add_argument("--source", type=Path, required=True)
@@ -133,11 +164,8 @@ def main(argv=None):
     if args.prefix and root == Path("/"):
         parser.error("An isolated prefix cannot be the filesystem root")
     if not args.no_systemd:
-        release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
-        os_id = release.get("ID", "").strip('"')
-        os_version = release.get("VERSION_ID", "").strip('"')
-        if (os_id, os_version) not in {("ubuntu", "22.04"), ("ubuntu", "24.04"), ("debian", "12")}:
-            parser.error("Supported system installations: Ubuntu 22.04/24.04 or Debian 12")
+        if not host_supported(Path("/etc/os-release").read_text()):
+            parser.error("Supported system installations: " + SUPPORTED_HOSTS_TEXT)
         if not Path("/run/systemd/system").is_dir():
             parser.error("System installation requires systemd running as the host init system")
     validate_layout(root)
@@ -169,6 +197,7 @@ def main(argv=None):
     for folder in (install, install / 'releases', target):
         clear_acl(folder)
         folder.chmod(0o755)
+    keep_installer(target)
     config_backup = None
     unit_target = root / "etc/systemd/system/aivid-health.service"
     unit_backup = unit_target.read_bytes() if unit_target.exists() else None

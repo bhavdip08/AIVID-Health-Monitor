@@ -1,0 +1,32 @@
+#!/bin/sh
+# remove: delete the program, keep settings and history. purge: delete those too.
+set -e
+ROOT="${DPKG_ROOT:-}"
+case "$1" in
+  remove)
+    for name in aivid-healthctl aivid-monitor; do
+      link="$ROOT/usr/local/bin/$name"
+      case "$(readlink "$link" 2>/dev/null || true)" in
+        "$ROOT/opt/aivid-health/"*) rm -f "$link" ;;
+      esac
+    done
+    rm -f "$ROOT/etc/systemd/system/aivid-health.service"
+    rm -rf "$ROOT/opt/aivid-health"
+    if [ -z "$ROOT" ] && [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+    if [ -e "$ROOT/etc/aivid-health" ]; then
+      echo "Settings and history are kept in /etc/aivid-health and /opt/aivid-healthmonitor."
+      echo "To delete them too: sudo apt purge aivid-health-monitor"
+    fi
+    ;;
+  purge)
+    rm -rf "$ROOT/etc/aivid-health" "$ROOT/var/lib/aivid-health" \
+      "$ROOT/opt/aivid-healthmonitor/data" "$ROOT/opt/aivid-healthmonitor/setup"
+    rm -rf "$ROOT/opt/aivid-healthmonitor/data.failed-"*
+    # Anything else in this folder is not ours, so only an empty folder is removed.
+    rmdir "$ROOT/opt/aivid-healthmonitor" 2>/dev/null || true
+    if [ -z "$ROOT" ] && getent passwd aivid-health >/dev/null; then
+      userdel aivid-health || echo "Could not remove the aivid-health service account." >&2
+    fi
+    ;;
+esac
+exit 0

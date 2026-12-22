@@ -1,0 +1,6 @@
+# One server per line:  <id>  <ssh-target>  <ip-other-servers-use>
+# The order sets alert-sender priority (first line = priority 1).
+# id: letters, digits, _ or -, up to 40 characters.
+server1   ubuntu@10.0.0.11   10.0.0.11
+server2   ubuntu@10.0.0.12   10.0.0.12
+server3   ubuntu@10.0.0.13   10.0.0.13

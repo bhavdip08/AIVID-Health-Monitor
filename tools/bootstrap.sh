@@ -49,7 +49,7 @@ echo "[3/5] Installing pinned components from the offline wheelhouse (${INSTALLE
 "${PYTHON}" -I -m venv --copies "${TEMP_ROOT}/venv"
 BOOTSTRAP_PYTHON="${TEMP_ROOT}/venv/bin/python"
 "${BOOTSTRAP_PYTHON}" -I -m pip install --disable-pip-version-check --no-input --no-index --require-hashes --find-links "${SOURCE_ROOT}/packaging/wheelhouse" -r "${SOURCE_ROOT}/requirements.lock" >/dev/null
-"${BOOTSTRAP_PYTHON}" -I -c 'import cryptography, psutil, pydantic_core; import aivid_installer.cli' || {
+"${BOOTSTRAP_PYTHON}" -I -c 'import cryptography, psutil, pydantic_core, bcrypt, nacl.bindings; import aivid_installer.cli' || {
   echo 'Bundled dependency import failed. No system Python, OpenSSL, drivers or packages were changed.' >&2
   exit 2
 }
