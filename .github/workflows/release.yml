@@ -1,7 +1,7 @@
 name: Build signed installer
 
 # Push a tag such as v1.1.0-2 (or run manually) to test, build and sign
-# AIVID-Health-Monitor.run. The result is attached to a GitHub Release
+# AIVID-Health-Monitor.run and its .deb package. The result is attached to a GitHub Release
 # and kept as a workflow artifact.
 #
 # One-time setup: add the repository secret RELEASE_SIGNING_KEY containing the
@@ -71,6 +71,7 @@ jobs:
           rm -rf -- "${key_dir}"
           .venv/bin/python tools/build_easy_installer.py \
             "dist/aivid-health-${BUILD_ID}.tar.gz" dist/AIVID-Health-Monitor.run
+          .venv/bin/python tools/build_deb.py dist/AIVID-Health-Monitor.run dist
           (cd dist && sha256sum "aivid-health-${BUILD_ID}.tar.gz" > "aivid-health-${BUILD_ID}.tar.gz.sha256")
           ls -l dist
 

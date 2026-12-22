@@ -46,6 +46,7 @@ git tag v1.1.0-2 && git push origin v1.1.0-2
 GitHub Actions runs the unit tests, builds and signs the installer, and attaches these
 files to a GitHub Release:
 - `AIVID-Health-Monitor.run` and `.run.sha256`
+- `aivid-health-monitor_*_amd64.deb` and its `.sha256` (see [Debian package](#debian-package))
 - `aivid-health-*.tar.gz` and its `.sha256`
 
 You can also start a build without a tag from the Actions tab (**Run workflow**).
@@ -82,6 +83,7 @@ git archive HEAD | tar -x -C ".build/src-${BUILD_ID}"
   --build-id "${BUILD_ID}" --output "dist/aivid-health-${BUILD_ID}.tar.gz"
 .venv/bin/python tools/build_easy_installer.py \
   "dist/aivid-health-${BUILD_ID}.tar.gz" dist/AIVID-Health-Monitor.run
+.venv/bin/python tools/build_deb.py dist/AIVID-Health-Monitor.run dist   # optional .deb
 ```
 
 Then use `dist/` as the release folder in the commands below, for example
@@ -115,6 +117,32 @@ Servers are upgraded one at a time, in reverse priority order, so standbys go fi
 sender goes last. Each server must be healthy before the script moves on. Configuration,
 logins, pairing and history are kept. If one server fails, the script stops and leaves
 the remaining servers untouched.
+
+## Debian package
+
+`aivid-health-monitor_<build ID>_amd64.deb` wraps the signed `.run`, for servers you manage
+with `apt`. One file covers every supported Ubuntu and Debian release, and it needs no internet
+access. `deploy.sh` and *Add a server automatically* keep using the `.run`.
+
+```bash
+sudo apt install ./aivid-health-monitor_1.1.0-local.1_amd64.deb
+sudo aivid-health-setup
+```
+- **First install:** the package only unpacks. `aivid-health-setup` then asks for the address and
+  dashboard login. It passes options to the installer, such as `--check`.
+- **Upgrade:** `sudo apt install ./<newer>.deb`. The monitor is updated without questions, and
+  settings, login, pairing and history are kept. If the new build doesn't start, the previous one
+  is restored and `apt` reports an error. Fix the cause and run
+  `sudo dpkg --configure aivid-health-monitor`, or install a fixed package.
+- **A server installed from the `.run`** moves to the package the same way, with one
+  `apt install`. After that, keep using packages, so `apt` shows the build that is running.
+- **Going back** to a build that was installed on the server before is refused.
+- **Remove:** `sudo apt remove aivid-health-monitor` deletes the program and keeps settings and
+  history, so installing again brings the same server back. `sudo apt purge aivid-health-monitor`
+  deletes those too, including the server's keys.
+- **Verification:** `apt` doesn't check signatures on a local file. The installer inside still
+  checks the release signature and every checksum before anything is activated.
+- **Build IDs** must be valid Debian versions: start with a digit, then letters, digits, `.` and `-`.
 
 ## Check all servers
 

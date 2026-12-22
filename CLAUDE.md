@@ -11,7 +11,8 @@ to each other over **one HTTPS port, 8282**, and elect one alert sender by major
 - `backend/src/aivid_health/`: the service (FastAPI + uvicorn), dashboard in `static/`,
   Prometheus `/metrics` in `prometheus.py`
 - `installer/src/aivid_installer/`: installer, setup wizard, `aivid-healthctl`, cluster key generation
-- `tools/`: release build, signing, verification, `host-check.sh`
+- `tools/`: release build, signing, verification, `build_deb.py` (wraps the signed `.run` in a `.deb`;
+  package scripts are in `packaging/deb/`), `host-check.sh`
 - `deploy/deploy.sh`: install, upgrade or check many servers over SSH
 - `packaging/`: bundled CPython 3.12, pinned offline wheels, systemd unit, public key
 - `docs/`: DEPLOY.md, DEVELOPMENT.md, GRAFANA.md, release notes, .docx manuals
@@ -52,6 +53,9 @@ PYTHONPATH="$PWD/backend/src:$PWD/installer/src" .venv/bin/python -m unittest di
 Tests need **TCP 8282 free**. On a server where the monitor is installed,
 `test_easy_setup...test_failed_upgrade_restores_configuration_and_state` fails because of that,
 not because of a code change.
+
+Test the `.deb` with real packages, no sudo needed (install, upgrade, remove, purge in a scratch root):
+`unshare -Urn .venv/bin/python tests/integration_deb.py OLD.deb NEW.deb`.
 
 Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, then
 `deploy/deploy.sh install|upgrade|status`). On a server:

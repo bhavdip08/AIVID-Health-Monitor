@@ -1,0 +1,14 @@
+Package: aivid-health-monitor
+Version: @@DEB_VERSION@@
+Architecture: amd64
+Maintainer: AIVID Techvision Pvt. Ltd.
+Installed-Size: @@INSTALLED_SIZE@@
+Depends: bash, openssl, passwd, systemd, tar, util-linux
+Section: admin
+Priority: optional
+Description: server health monitoring with coordinated email alerts
+ Monitors availability, CPU, memory, disks, NVIDIA GPUs, SSH and chosen TCP
+ services on 1 to 32 servers, and elects one server to send email alerts.
+ .
+ Carries the signed offline installer. After the first installation run
+ "sudo aivid-health-setup". Later packages update the monitor directly.

@@ -1,0 +1,11 @@
+#!/bin/sh
+# First-time setup after installing the package: asks for the address and dashboard login.
+# Options are passed to the signed installer, e.g. --check, --address URL, --credentials-file FILE.
+set -e
+BASE="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+RUN="${BASE%/}/usr/lib/aivid-health-monitor/AIVID-Health-Monitor.run"
+if [ "$(id -u)" != 0 ]; then
+  echo "Run: sudo aivid-health-setup" >&2
+  exit 1
+fi
+exec bash "$RUN" "$@"

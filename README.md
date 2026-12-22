@@ -66,6 +66,15 @@ sha256sum -c AIVID-Health-Monitor.run.sha256
 sudo bash AIVID-Health-Monitor.run
 ```
 
+Or use the Debian package, which contains the same signed installer:
+
+```bash
+sudo apt install ./aivid-health-monitor_BUILD_ID_amd64.deb
+sudo aivid-health-setup      # first install only: asks for the address and login
+```
+Later packages update the monitor with the `apt install` command alone. See
+[Debian package](docs/DEPLOY.md#debian-package) for upgrades and removal.
+
 Open `https://SERVER_IP:8282`. Allow TCP 8282 between peers and from administrator
 devices. Add more servers from this dashboard: Server setup > *Add a server automatically*. See [the installation manual](docs/AIVID_Health_Monitor_Installation_Manual.docx)
 and [the user manual](docs/AIVID_Health_Monitor_User_Manual.docx).
