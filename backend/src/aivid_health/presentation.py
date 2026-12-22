@@ -43,6 +43,7 @@ def normalize_settings(value, legacy_logo=None):
             pass
     if "smtp" in result:
         result.setdefault("server_recipients", {})
+        result.setdefault("server_services", {})
     smtp = result.get("smtp")
     if isinstance(smtp, dict) and "auth" not in smtp:
         # Settings saved before the authentication choice existed: a username meant

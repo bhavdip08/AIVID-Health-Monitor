@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, prometheus
 from .collectors import SSH_PORT
-from .config import Config, parse_recipients, validate_server_recipients, validate_settings, monitor_origin
+from .config import Config, parse_recipients, validate_server_recipients, validate_server_services, validate_services, validate_settings, monitor_origin
 from .engine import Engine, authenticate_peer
 from .store import Store
 from .presentation import DEFAULT_BRANDING, DEFAULT_EMAIL, TOKENS, event_view, server_name, logo_bytes, validate_presentation
@@ -292,6 +292,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 "gpu_required": bool(cfg.data.get("gpu_required")), "metrics_seconds": cfg.data.get("metrics_seconds", cfg.interval),
                 "ssh_port": int(cfg.data.get("ssh_port", SSH_PORT)),
                 "server_recipients": eng.settings()["server_recipients"],
+                "server_services": eng.settings()["server_services"],
                 "default_recipients": eng.settings()["smtp"]["recipients"],
                 "membership": eng.membership.status(), "majority": cfg.majority, "pairable": len(cfg.nodes) == 1,
                 "tls_fingerprint": __import__("aivid_health.membership", fromlist=["fingerprint"]).fingerprint(cfg.cert.read_text())}
@@ -505,6 +506,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 raise ValueError("Priority must be blank or an integer from 1 to 100")
             # Optional: blank means alerts for this server go To the default SMTP recipients.
             recipients = parse_recipients(b.get("recipients")) if "recipients" in b else None
+            services = validate_services(b.get("services")) if "services" in b else None
             if pair:
                 if pair['id'] in cfg.by_id:
                     raise ValueError("This server is already registered")
@@ -527,6 +529,17 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 if not await eng.replicate(record):
                     raise ValueError("No quorum; alert recipients could not be saved")
                 db.audit("server_recipients_updated", target)
+            if services is not None and services != eng.settings()["server_services"].get(target, []):
+                if not eng.is_leader:
+                    raise ValueError("Save monitored services on the current alert sender dashboard")
+                value = eng.settings()
+                lists = dict(value["server_services"])
+                lists[target] = services
+                value["server_services"] = validate_server_services(lists)
+                record = db.record(); record["settings"] = value
+                if not await eng.replicate(record):
+                    raise ValueError("No quorum; monitored services could not be saved")
+                db.audit("server_services_updated", f"{target}: " + ", ".join(f"{s['name']}:{s['port']}" for s in services)[:200])
             if not pair and nodes == cfg.nodes:
                 # Only the recipients changed: no server directory change is needed.
                 return {"ok": True}
@@ -580,6 +593,8 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
             change = {"name": name, "priority": priority}
             if b.get("recipients"):
                 change["recipients"] = parse_recipients(b["recipients"])
+            if b.get("services"):
+                change["services"] = validate_services(b["services"])
             if remote_jobs.installer() is None:
                 raise ValueError("This server has no copy of its installer. Upgrade it with a build that keeps one, then try again.")
             admin = db.get("admin")

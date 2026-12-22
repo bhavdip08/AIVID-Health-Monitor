@@ -110,6 +110,11 @@ def render(config, engine, record):
         w.add("aivid_ssh_up", "gauge", "1 when this server's SSH service answered its last confirmed check.",
               ssh["status"] == "ok", port=str(ssh.get("port", "")))
 
+    for service in sample.get("services") or []:
+        if service.get("status") in ("ok", "error"):
+            w.add("aivid_service_up", "gauge", "1 when a monitored TCP service on this server answered its last confirmed check.",
+                  service["status"] == "ok", service=service.get("name", ""), port=str(service.get("port", "")))
+
     for view in engine.node_views():
         labels = {"peer": view["id"], "peer_name": view.get("name") or view["id"]}
         w.add("aivid_peer_up", "gauge", "1 when this monitor sees the member online (itself included).",

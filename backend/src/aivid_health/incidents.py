@@ -17,7 +17,7 @@ LABELS = {"availability": "Server offline", "cpu_percent": "CPU utilization",
           "memory_percent": "Memory utilization", "disk_percent": "Disk utilization",
           "gpu_percent": "GPU utilization", "gpu_memory_percent": "GPU memory",
           "gpu_temperature": "GPU temperature", "sensor_error": "Sensor error",
-          "ssh": "SSH service"}
+          "ssh": "SSH service", "service": "Service"}
 
 
 def resource_label(metric):

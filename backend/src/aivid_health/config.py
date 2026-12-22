@@ -52,7 +52,13 @@ DEFAULT_SETTINGS = {
     # Optional per-server alert recipients, keyed by node ID. Alerts about a server with an
     # entry go To those addresses with smtp.recipients in Cc; otherwise To smtp.recipients.
     "server_recipients": {},
+    # Optional per-server TCP services to check, keyed by node ID: [{"name": "MySQL", "port": 3306}].
+    # Each server checks its own list; SSH has its own check (ssh_port in node.json).
+    "server_services": {},
 }
+
+MAX_SERVICES = 20
+SERVICE_NAME_RE = r"[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,39}"
 
 EMAIL_RE = r"[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+"
 
@@ -176,6 +182,47 @@ def validate_server_recipients(routes):
     return result
 
 
+def validate_services(services):
+    """A clean list of {"name", "port"}: names 1-40 safe characters, ports 1-65535, no repeats."""
+    if services is None or services == "":
+        return []
+    if not isinstance(services, list) or len(services) > MAX_SERVICES:
+        raise ValueError(f"Monitor at most {MAX_SERVICES} services per server")
+    result, ports, names = [], set(), set()
+    for item in services:
+        if not isinstance(item, dict) or set(item) - {"name", "port"}:
+            raise ValueError("Invalid service")
+        name = str(item.get("name", "")).strip()
+        port = item.get("port")
+        if isinstance(port, str) and port.strip().isdigit():
+            port = int(port)
+        if not re.fullmatch(SERVICE_NAME_RE, name):
+            raise ValueError("Service names use 1 to 40 letters, digits, spaces or . _ + ( ) -")
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError(f"{name}: the port must be a number from 1 to 65535")
+        if port in ports:
+            raise ValueError(f"Port {port} is listed twice")
+        if name.lower() in names:
+            raise ValueError(f"The service name {name} is listed twice")
+        ports.add(port); names.add(name.lower())
+        result.append({"name": name, "port": port})
+    return result
+
+
+def validate_server_services(value):
+    """Node ID -> service list; servers with no services are dropped."""
+    if not isinstance(value, dict) or len(value) > 64:
+        raise ValueError("Invalid server services")
+    result = {}
+    for node_id, services in value.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(node_id)):
+            raise ValueError("Invalid server in server services")
+        services = validate_services(services)
+        if services:
+            result[node_id] = services
+    return result
+
+
 def validate_settings(value):
     value = normalize_settings(json.loads(json.dumps(value, allow_nan=False)))
     validate_presentation(value)
@@ -207,6 +254,7 @@ def validate_settings(value):
     if s["enabled"] and (not s["host"] or not s["recipients"]):
         raise ValueError("SMTP host, sender and recipients are required")
     value["server_recipients"] = validate_server_recipients(value["server_recipients"])
+    value["server_services"] = validate_server_services(value["server_services"])
     if s["auth"] not in SMTP_AUTH:
         raise ValueError("Authentication must be username and password, Microsoft 365 (OAuth) or none")
     for field in ("oauth_tenant", "oauth_client_id", "oauth_secret_encrypted", "password_encrypted"):

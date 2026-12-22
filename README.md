@@ -17,6 +17,8 @@ dependency files needed to rebuild it. Application source matches that release.
 - Open and Closed / recovered incidents, lifecycle timelines, filters and pagination.
 - Separate notification delivery log with accurate counts across retained history.
 - Dashboard setup, server pairing and optional alert-sender priorities.
+- Optional service checks per server: pick common services (HTTP, MySQL, Redis and more) or
+  add any name and TCP port; each server checks only its own list.
 - Add a server from the dashboard: give its SSH login and the monitor is installed
   and paired automatically.
 - One majority-elected SMTP sender with durable delivery records.
@@ -138,6 +140,26 @@ critical "SSH service" incident with one email, and recovery sends one more.
   `Connection closed by <server address> port … [preauth]` in the SSH log, about
   1,440 a day. If fail2ban runs in `aggressive` or `ddos` mode, add the server's own
   address to `ignoreip`, or it may block the monitor's checks.
+
+## Monitored services
+
+Each server can also check other services by TCP port. They are optional: a server checks
+nothing beyond its resources and SSH unless you choose services for it, and each server has
+its own list.
+
+- **Where:** Server setup → *Add a server automatically* or *Edit server* → **Services to
+  monitor**. Tick presets (HTTP 80, HTTPS 443, MySQL 3306, PostgreSQL 5432, Redis 6379,
+  MongoDB 27017, Elasticsearch 9200, Kubernetes API 6443, RabbitMQ 5672, Prometheus 9090,
+  Grafana 3000, FTP 21) or add any name and port. Up to 20 per server. Save on the alert sender.
+- **How:** the server's own monitor opens a TCP connection to each port on its cluster address
+  and on 127.0.0.1, then closes it without sending anything. Once a minute while all answer;
+  after a failure, at every collection.
+- **Alerts:** two failed checks in a row open a critical "Service" incident with one email;
+  recovery sends one more. Removing a service closes its open incident.
+- **Shown in:** the servers table (green, red or grey chips), the server cards on Overview, and
+  `aivid_service_up` in `/metrics`.
+- **What it doesn't catch:** a service that accepts connections but doesn't work. A port check
+  confirms that something is listening, not that it answers correctly.
 
 ## Alert recipients by server
 
