@@ -1,0 +1,131 @@
+/* Polished light theme. Loaded after app.css and incidents.css and only refines them:
+   readable type, real status colors, one card style. Remove this file's <link> to revert. */
+:root {
+  --primary: #1764db;
+  --primary-strong: #1053bf;
+  --primary-soft: #eef4ff;
+  --green: #12805c;
+  --text: #101c33;
+  --text-2: #344563;
+  --muted: #5b6b84;
+  --faint: #7d8aa0;
+  --line: #e3e8f0;
+  --line-soft: #edf1f6;
+  --bg: #f5f7fb;
+  --ok: #12805c;      --ok-bg: #e8f7f0;
+  --warn: #b25e09;    --warn-bg: #fff6e5;   --warn-bar: #f2a33a;
+  --crit: #c4233a;    --crit-bg: #fff0f1;   --crit-bar: #e5484d;
+  --info: #475569;    --info-bg: #eef1f6;
+  --bar: #3b82f6;     --bar-track: #edf1f7;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(16, 28, 51, .05), 0 6px 20px rgba(16, 28, 51, .05);
+  --shadow-hover: 0 2px 4px rgba(16, 28, 51, .06), 0 12px 28px rgba(16, 28, 51, .08);
+  color: var(--text);
+  background: var(--bg);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Type scale */
+h1 { font-size: 30px; letter-spacing: -.6px; font-weight: 700; color: var(--text); }
+h2 { font-size: 18px; letter-spacing: -.2px; font-weight: 650; }
+h3 { font-size: 17px; font-weight: 650; }
+.page-heading p, .panel > p, .empty, .message, .error, .email-subject, .small, label, table, .text-button { font-size: 14px; }
+.panel > p, .page-heading p { color: var(--muted); line-height: 1.65; }
+.eyebrow, .nav-label, .section-heading span, .tag { font-size: 11.5px; letter-spacing: .08em; }
+.stat-label, .metric-label, .coordination p, .form-note, .offline-note, .setup-progress, .brand-help,
+.event-row, .incident-times, .incident-timeline p, .gpu-details, .legend, .field-hint, .preview-notice { font-size: 13px; }
+.stat-note, .node-head p, .node-foot, .workspace-label div span, .sidebar-bottom, footer, .login-line,
+.product-name span, td .small, .chart text { font-size: 12px; }
+.metric-label strong, .coordination strong, .event-row strong, .incident-times strong { font-size: 14px; }
+input, select, textarea, .threshold-table input, .designer-grid textarea, .panel-top select { font-size: 14px; }
+
+/* Controls */
+button { border-radius: var(--radius-sm); font-size: 14px; }
+button.primary { background: var(--primary); box-shadow: 0 1px 2px rgba(23, 100, 219, .25); }
+button.primary:hover { background: var(--primary-strong); }
+button.secondary { border-color: var(--line); }
+input, select, textarea { border-color: #d5dde9; border-radius: var(--radius-sm); }
+input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(23, 100, 219, .12); outline: none; }
+
+/* Header and sidebar */
+header { font-size: 13px; color: var(--muted); background: #fff; }
+header button { font-size: 13px; }
+nav button { font-size: 14px; color: var(--text-2); border-radius: var(--radius-sm); padding: 11px 12px; }
+nav button:hover { background: #f1f5fb; }
+nav button.active { background: var(--primary-soft); color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+.nav-label { color: var(--faint); font-weight: 650; }
+.count { font-size: 12px; font-weight: 650; border-radius: 999px; min-width: 22px; padding: 2px 7px; background: var(--crit-bg); color: var(--crit); }
+.sidebar-bottom p { font-size: 14px; }
+.workspace-label { font-size: 14px; }
+
+/* Cards: one consistent style */
+.stat, .panel, .node-card { border-color: var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.node-card { transition: box-shadow .15s, transform .15s; }
+.node-card:hover { box-shadow: var(--shadow-hover); transform: translateY(-1px); }
+.stat { padding: 20px 22px; }
+.stat:before { top: 0; bottom: 0; width: 4px; }
+.stat-label { color: var(--muted); font-weight: 600; }
+.stat-value { font-size: 34px; font-weight: 700; color: var(--text); }
+.stat:nth-child(3) .stat-value { font-size: 22px; }
+.stat-note { color: var(--faint); }
+.panel { padding: 24px; }
+.panel h2 { font-size: 18px; }
+.tag { padding: 8px 12px; border-radius: 999px; border-color: var(--line); color: var(--muted); font-weight: 600; }
+.pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--primary-soft); border-color: #d6e4fb; color: var(--primary); }
+
+/* Status badges: green healthy, amber warning, red critical */
+.status { font-size: 12.5px; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: var(--info-bg); color: var(--info); text-transform: capitalize; }
+.status:before { width: 7px; height: 7px; }
+.status.online, .status.sent, .status.recovered, .status.incident-closed { background: var(--ok-bg); color: var(--ok); }
+.status.unreachable, .status.critical, .status.error, .status.incident-open { background: var(--crit-bg); color: var(--crit); }
+.status.path_issue, .status.warning, .status.retry, .status.uncertain, .status.incident-unknown { background: var(--warn-bg); color: var(--warn); }
+.status.unknown, .status.cancelled, .status.starting { background: var(--info-bg); color: var(--info); }
+.status.online:before { box-shadow: 0 0 0 3px rgba(18, 128, 92, .18); }
+.status.unreachable:before, .status.critical:before { box-shadow: 0 0 0 3px rgba(196, 35, 58, .18); }
+
+/* Alerting banner */
+.coordination { border-radius: var(--radius); border-color: #d6e4fb; background: linear-gradient(90deg, #eef4ff, #f7faff); padding: 16px 20px; }
+.coordination strong { color: #1d4f99; }
+.coordination p { color: #5574a3; }
+.badge-icon { border-radius: 10px; font-weight: 700; }
+
+/* Server cards and resource bars */
+.node-grid { gap: 20px; }
+.node-head { padding: 20px 22px; }
+.node-head h3 { font-size: 18px; margin-bottom: 4px; }
+.node-head p { color: var(--faint); }
+.node-body { padding: 20px 22px 8px; }
+.metric { margin-bottom: 18px; }
+.metric-label { color: var(--muted); margin-bottom: 8px; }
+.metric-label strong { color: var(--text); font-variant-numeric: tabular-nums; }
+progress { height: 8px; border-radius: 999px; background: var(--bar-track); }
+progress::-webkit-progress-bar { background: var(--bar-track); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--bar); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--bar); border-radius: 999px; }
+.metric:nth-child(2) progress::-webkit-progress-value { background: var(--bar); }
+.metric.warn progress::-webkit-progress-value { background: var(--warn-bar); }
+.metric.crit progress::-webkit-progress-value { background: var(--crit-bar); }
+.metric.warn progress::-moz-progress-bar { background: var(--warn-bar); }
+.metric.crit progress::-moz-progress-bar { background: var(--crit-bar); }
+.metric.warn .metric-label strong { color: var(--warn); }
+.metric.crit .metric-label strong { color: var(--crit); }
+.node-foot { padding: 12px 22px; color: var(--faint); background: #fafbfd; }
+
+/* Tables and incident views */
+th, .incident-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 650; }
+.incident-table { font-size: 14px; }
+.incident-table tbody tr:hover td { background: #f8fafd; }
+.incident-table .text-button { font-size: 13px; }
+td button { font-size: 13px; }
+.incident-tab { font-size: 14px; border-radius: var(--radius-sm); color: var(--text-2); }
+.incident-tab span { font-size: 12px; border-radius: 999px; padding: 2px 8px; }
+.incident-tab.active { color: var(--primary); background: var(--primary-soft); border-color: #d6e4fb; }
+
+@media (max-width: 780px) {
+  h1 { font-size: 25px; }
+  .stat-value { font-size: 28px; }
+  .stat, .panel, .node-head, .node-body { padding-left: 18px; padding-right: 18px; }
+}
