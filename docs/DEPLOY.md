@@ -62,33 +62,29 @@ Use this to keep the signing key off GitHub, or to build without network access.
 the Ubuntu admin machine from the repository root. The release must still be signed,
 because every server checks the signature before installing.
 
-One-time setup of the bundled Python and offline dependencies:
+Commit your changes, then run one command. It needs `git`, `openssl` and `dpkg-deb`, but no
+`sudo` or internet access:
 ```bash
-mkdir -p .build/python
-tar -xzf packaging/runtime/cpython-*.tar.gz --strip-components=1 -C .build/python
-.build/python/bin/python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --require-hashes \
-  --find-links packaging/wheelhouse -r requirements.lock
+bash tools/make-deb.sh
 ```
+The script sets up the bundled Python the first time, exports the last commit, signs the release
+and checks the result. It writes these to `dist/<build ID>/`:
+- `aivid-health-monitor_<build ID>_amd64.deb` (see [Debian package](#debian-package))
+- `AIVID-Health-Monitor.run`
+- `aivid-health-<build ID>.tar.gz`
+- a `.sha256` file for each
 
-Each build, from a committed, clean export. Use a new build ID and export folder every time;
-the installer refuses a build ID that is already installed on a server.
-```bash
-BUILD_ID=1.1.0-local.1
-mkdir -p ".build/src-${BUILD_ID}" dist
-git archive HEAD | tar -x -C ".build/src-${BUILD_ID}"
-.venv/bin/python tools/build_release.py --source ".build/src-${BUILD_ID}" \
-  --runtime-dir packaging/runtime --wheelhouse packaging/wheelhouse \
-  --signing-key ~/.config/aivid-health-release/signing-key.pem \
-  --build-id "${BUILD_ID}" --output "dist/aivid-health-${BUILD_ID}.tar.gz"
-.venv/bin/python tools/build_easy_installer.py \
-  "dist/aivid-health-${BUILD_ID}.tar.gz" dist/AIVID-Health-Monitor.run
-.venv/bin/python tools/build_deb.py dist/AIVID-Health-Monitor.run dist   # optional .deb
-```
+It prints the command to install the package.
 
-Then use `dist/` as the release folder in the commands below, for example
-`bash deploy/deploy.sh install dist/`. Remove older builds' `aivid-health-*.tar.gz` from
-`dist/` first, so the script picks up the new one.
+- **Signing key:** `~/.config/aivid-health-release/signing-key.pem`. To use another path, set
+  `AIVID_SIGNING_KEY=/path/to/key.pem`. The script never creates a key.
+- **Build ID:** by default the next number after the newest build in `dist/` or installed on this
+  machine, for example `1.1.0-avaada.11` after `1.1.0-avaada.10`. It can't see other servers. If
+  they run something newer, choose the ID: `bash tools/make-deb.sh 1.1.0-avaada.15`.
+- **Uncommitted changes** are listed in a warning and left out of the build.
+
+To install the build on several servers, use its folder as the release folder in the commands
+below, for example `bash deploy/deploy.sh install dist/1.1.0-avaada.11`.
 
 ## First install
 

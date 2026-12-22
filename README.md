@@ -72,6 +72,7 @@ Or use the Debian package, which contains the same signed installer:
 sudo apt install ./aivid-health-monitor_BUILD_ID_amd64.deb
 sudo aivid-health-setup      # first install only: asks for the address and login
 ```
+To build the package yourself on Ubuntu, run `bash tools/make-deb.sh`.
 Later packages update the monitor with the `apt install` command alone. See
 [Debian package](docs/DEPLOY.md#debian-package) for upgrades and removal.
 
