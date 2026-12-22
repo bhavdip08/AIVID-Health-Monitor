@@ -25,6 +25,12 @@ from .presentation import normalize_settings, event_view, server_name
 LOG = logging.getLogger("aivid.health")
 
 
+def ssh_detail(sample):
+    ssh = (sample or {}).get("ssh") or {}
+    return ("SSH is not answering on this server (checked locally by its monitor); remote logins may fail. "
+            + (ssh.get("detail") or "No detail reported"))
+
+
 def signed_headers(config, method, path, body=b""):
     stamp, nonce = str(int(time.time())), secrets.token_hex(16)
     raw = b"\n".join([method.encode(), path.encode(), config.node_id.encode(), stamp.encode(), nonce.encode(), body])
@@ -306,7 +312,7 @@ class Engine:
                 if observed <= incident.get("last_observed", -1):
                     continue
                 incident["last_observed"] = observed
-                if metric in ("availability", "sensor_error"):
+                if metric in ("availability", "sensor_error", "ssh_service"):
                     severity = "critical" if value else "healthy"
                     healthy = not value
                 else:
@@ -322,7 +328,7 @@ class Engine:
                     if incident["bad"] >= required:
                         kind = "open" if not incident["active"] else "escalated" if severity == "critical" and incident["severity"] == "warning" else None
                         if kind:
-                            detail = "Unreachable from two independent monitors; power loss and network failure cannot be distinguished" if metric == "availability" else f"{resource}: {value}; configured limit: {settings['thresholds'].get(metric, 'collector error')}"
+                            detail = "Unreachable from two independent monitors; power loss and network failure cannot be distinguished" if metric == "availability" else ssh_detail(node["sample"]) if metric == "ssh_service" else f"{resource}: {value}; configured limit: {settings['thresholds'].get(metric, 'collector error')}"
                             from .incidents import episode_context
                             event = self.new_event(node, resource, kind, severity, detail)
                             identifier, opened = (event["id"], event["created_at"]) if kind == "open" else episode_context(record, node["id"], resource, incident)
@@ -336,7 +342,8 @@ class Engine:
                     if incident["active"] and incident["good"] >= settings["recovery_samples"]:
                         from .incidents import episode_context
                         identifier, opened = episode_context(record, node["id"], resource, incident)
-                        event = self.new_event(node, resource, "recovered", "info", f"{resource} recovered; current value: {value}")
+                        event = self.new_event(node, resource, "recovered", "info",
+                                               "SSH is answering again" if metric == "ssh_service" else f"{resource} recovered; current value: {value}")
                         event.update(incident_id=identifier, incident_opened_at=opened,
                                      incident_severity=incident["severity"], observed_value=value)
                         record["events"].append(event)

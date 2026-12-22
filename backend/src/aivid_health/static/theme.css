@@ -113,6 +113,10 @@ progress::-moz-progress-bar { background: var(--bar); border-radius: 999px; }
 .metric.warn .metric-label strong { color: var(--warn); }
 .metric.crit .metric-label strong { color: var(--crit); }
 .node-foot { padding: 12px 22px; color: var(--faint); background: #fafbfd; }
+.ssh-line { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 10px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+.ssh-line strong { color: var(--text); }
+.ssh-line.ok strong { color: var(--ok); }
+.ssh-line.crit strong { color: var(--crit); }
 
 /* Tables and incident views */
 th, .incident-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 650; }

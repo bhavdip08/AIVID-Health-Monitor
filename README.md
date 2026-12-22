@@ -12,6 +12,8 @@ dependency files needed to rebuild it. Application source matches that release.
 ## Features
 
 - Host availability, CPU, RAM, local disk and NVIDIA GPU monitoring.
+- SSH service check: each monitor checks once a minute that SSH answers on its own
+  server, and raises an "SSH service" incident after two failed checks in a row.
 - Open and Closed / recovered incidents, lifecycle timelines, filters and pagination.
 - Separate notification delivery log with accurate counts across retained history.
 - Dashboard setup, server pairing and optional alert-sender priorities.
@@ -112,6 +114,26 @@ total failure; two servers cannot elect a sender with one offline. Directory
 changes require all members online. SMTP cannot guarantee exactly-once inbox
 delivery; uncertain submissions are held for review. Only NVIDIA GPU statistics
 are collected in this build. See the manuals for operational details.
+
+## SSH check
+
+Each monitor connects to SSH on its own cluster address (the host in its node URL,
+port 22 by default), reads the SSH greeting and disconnects. It never logs in and
+holds no SSH keys or passwords. It checks once a minute while SSH is healthy; after a
+failure it checks again on the next reading and reports a problem only if that check
+fails too. The usual alert rules then apply: three failed readings in a row open a
+critical "SSH service" incident with one email, and recovery sends one more.
+
+- **Change the port or turn the check off:** Server setup → Monitoring options →
+  *SSH port to check*. Set `0` to turn it off on that server. The setting is per server.
+- **What it catches:** sshd stopped or crashed, not listening on that address or
+  port, or answering with something other than SSH.
+- **What it doesn't catch:** a firewall that blocks SSH only from other machines, or
+  logins that fail after the greeting (for example a broken account or key).
+- **SSH log:** each check leaves one line such as
+  `Connection closed by <server address> port … [preauth]` in the SSH log, about
+  1,440 a day. If fail2ban runs in `aggressive` or `ddos` mode, add the server's own
+  address to `ignoreip`, or it may block the monitor's checks.
 
 ## Dashboard and email customization
 

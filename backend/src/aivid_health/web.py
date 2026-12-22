@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, prometheus
+from .collectors import SSH_PORT
 from .config import Config, validate_settings, monitor_origin
 from .engine import Engine, authenticate_peer
 from .store import Store
@@ -288,6 +289,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 "invitations": {n: {"used": v.get("used"), "expires": v["expires"]} for n, v in entries.items()},
                 "listen_port": cfg.data["port"], "disk_mode": "auto", "state_dir": str(cfg.state_dir),
                 "gpu_required": bool(cfg.data.get("gpu_required")), "metrics_seconds": cfg.data.get("metrics_seconds", cfg.interval),
+                "ssh_port": int(cfg.data.get("ssh_port", SSH_PORT)),
                 "membership": eng.membership.status(), "majority": cfg.majority, "pairable": len(cfg.nodes) == 1,
                 "tls_fingerprint": __import__("aivid_health.membership", fromlist=["fingerprint"]).fingerprint(cfg.cert.read_text())}
 
@@ -416,6 +418,10 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
             if not 10 <= seconds <= 300 or type(b.get("gpu_required")) is not bool:
                 raise ValueError("Metrics interval must be 10 to 300 seconds")
             changes = {"disk_mode": "auto", "gpu_required": b["gpu_required"], "metrics_seconds": seconds, "history_seconds": max(60, seconds)}
+            if "ssh_port" in b:
+                if type(b["ssh_port"]) is not int or not 0 <= b["ssh_port"] <= 65535:
+                    raise ValueError("SSH port must be 0 (off) or 1 to 65535")
+                changes["ssh_port"] = b["ssh_port"]
             async with eng.lock:
                 if eng.membership.blocked:
                     raise ValueError("Wait for the server change to finish")

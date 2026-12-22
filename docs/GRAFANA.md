@@ -98,6 +98,7 @@ Every series has `node` (server ID) and `node_name` (the name shown in the dashb
 | `aivid_gpu_count` | | NVIDIA GPUs found |
 | `aivid_gpu_utilization_percent`, `aivid_gpu_memory_percent` | `gpu_uuid`, `gpu_name` | Per GPU |
 | `aivid_gpu_temperature_celsius`, `aivid_gpu_power_watts` | `gpu_uuid`, `gpu_name` | Per GPU |
+| `aivid_ssh_up` | `port` | 1 when SSH answered this server's last confirmed check, 0 when it failed; absent while the check is off or not yet confirmed |
 | `aivid_peer_up` | `peer`, `peer_name` | 1 when this monitor sees that member online |
 | `aivid_open_incidents` | `severity` | Open incidents by severity (shared across the cluster) |
 

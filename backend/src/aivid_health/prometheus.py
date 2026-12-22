@@ -105,6 +105,11 @@ def render(config, engine, record):
         w.add("aivid_gpu_temperature_celsius", "gauge", "GPU temperature in Celsius.", device.get("gpu_temperature"), **labels)
         w.add("aivid_gpu_power_watts", "gauge", "GPU power draw in watts.", device.get("power_watts"), **labels)
 
+    ssh = sample.get("ssh") or {}
+    if ssh.get("status") in ("ok", "error"):
+        w.add("aivid_ssh_up", "gauge", "1 when this server's SSH service answered its last confirmed check.",
+              ssh["status"] == "ok", port=str(ssh.get("port", "")))
+
     for view in engine.node_views():
         labels = {"peer": view["id"], "peer_name": view.get("name") or view["id"]}
         w.add("aivid_peer_up", "gauge", "1 when this monitor sees the member online (itself included).",

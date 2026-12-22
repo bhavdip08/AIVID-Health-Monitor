@@ -40,6 +40,46 @@ def gpu_sample():
         return {"status": "error", "detail": "NVIDIA query timed out or returned invalid data", "devices": []}
 
 
+SSH_PORT = 22
+SSH_SECONDS = 60
+
+
+def ssh_target(config):
+    """The address this server is known by in the cluster, and the SSH port to check (0 = off)."""
+    from urllib.parse import urlsplit
+    return urlsplit(config.local["url"]).hostname, int(config.data.get("ssh_port", SSH_PORT))
+
+
+def ssh_probe(host, port, timeout=2.0):
+    """Connect, read the SSH banner and close. Never authenticates and holds no keys."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            data = b""
+            while b"\n" not in data and len(data) < 1024:
+                chunk = s.recv(256)
+                if not chunk:
+                    break
+                data += chunk
+                if any(line.startswith(b"SSH-") for line in data.split(b"\n")[:-1]):
+                    break
+            banner = next((line.strip() for line in data.split(b"\n") if line.startswith(b"SSH-")), None)
+            if banner is None:
+                return {"status": "error", "detail": f"Port {port} answered, but not with an SSH banner"}
+            # Identify ourselves so sshd records an ordinary pre-authentication close.
+            try:
+                s.sendall(b"SSH-2.0-AIVIDHealthMonitor\r\n")
+            except OSError:
+                pass
+            return {"status": "ok", "detail": banner.decode("ascii", "replace")[:80]}
+    except socket.timeout:
+        return {"status": "error", "detail": f"No SSH answer on port {port} within {timeout:g} seconds"}
+    except ConnectionRefusedError:
+        return {"status": "error", "detail": f"Connection to port {port} refused; is sshd running?"}
+    except OSError as exc:
+        return {"status": "error", "detail": f"SSH check on port {port} failed: {exc.strerror or exc}"}
+
+
 def local_disks():
     """Mounted local filesystems only; avoid remote calls and container duplicates."""
     paths, devices = ['/'], set()
@@ -67,7 +107,26 @@ class Collector:
         self.config = config
         self.gpu_cache, self.gpu_at = None, 0
         self.disk_cache, self.disk_at = None, 0
+        self.ssh_cache, self.ssh_at, self.ssh_failures = None, 0, 0
         psutil.cpu_percent(interval=None)
+
+    def ssh(self):
+        """Probe at most once a minute while healthy; after a failure, probe on every
+        collection and report an error only when two probes in a row have failed."""
+        host, port = ssh_target(self.config)
+        if not port:
+            return {"status": "disabled", "port": 0, "detail": "SSH check is turned off"}
+        due = self.ssh_cache is None or self.ssh_failures or time.monotonic() - self.ssh_at >= SSH_SECONDS
+        if due or self.ssh_cache.get("port") != port:
+            result = ssh_probe(host, port)
+            self.ssh_at = time.monotonic()
+            self.ssh_failures = 0 if result["status"] == "ok" else self.ssh_failures + 1
+            if result["status"] == "ok" or self.ssh_failures >= 2:
+                self.ssh_cache = {**result, "port": port, "checked_at": time.time()}
+            elif self.ssh_cache is None or self.ssh_cache.get("port") != port:
+                self.ssh_cache = {"status": "checking", "port": port, "detail": "Confirming SSH check result",
+                                  "checked_at": time.time()}
+        return dict(self.ssh_cache)
 
     def collect(self):
         mem = psutil.virtual_memory()
@@ -93,7 +152,7 @@ class Collector:
                 "cpu_percent": psutil.cpu_percent(interval=None), "cpu_count": psutil.cpu_count(),
                 "memory_percent": mem.percent, "memory_total_bytes": mem.total, "memory_available_bytes": mem.available,
                 "swap_percent": psutil.swap_memory().percent, "uptime_seconds": max(0, time.time() - psutil.boot_time()),
-                "disks": disks, "gpu": gpu}
+                "disks": disks, "gpu": gpu, "ssh": self.ssh()}
 
 
 def metrics(sample):
@@ -104,6 +163,9 @@ def metrics(sample):
         result["disk_read:" + disk["path"]] = ("sensor_error", disk.get("status") == "error")
     gpu = sample.get("gpu", {})
     result["gpu_driver"] = ("sensor_error", gpu.get("status") == "error")
+    ssh = sample.get("ssh") or {}
+    if ssh.get("status") in ("ok", "error"):
+        result["ssh"] = ("ssh_service", ssh["status"] == "error")
     for device in gpu.get("devices", []):
         for k in ("gpu_percent", "gpu_memory_percent", "gpu_temperature"):
             result[k + ":" + device["id"]] = (k, device.get(k))
