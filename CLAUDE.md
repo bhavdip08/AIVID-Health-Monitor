@@ -71,9 +71,10 @@ Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, 
 
 - **Test server:** `avaada@192.168.112.151`, Ubuntu 20.04 (glibc 2.31, cgroup v1). SSH key login
   works; `sudo` needs a password. It also runs Docker, Kubernetes and Elasticsearch: be careful.
-  The monitor is installed there as build `1.1.0-avaada.2` (commit `6d69487`, includes `/metrics`;
-  the previous `1.1.0-avaada.1` is kept as a release), listening on `192.168.112.151:8282` only.
-  Build tools are in `~/aivid-build`. The next build there must use a new ID, such as `1.1.0-avaada.3`.
+  The monitor is installed there as build `1.1.0-avaada.3` (commit `a3573e5`: `/metrics` and the
+  light dashboard theme; `1.1.0-avaada.1` and `.2` are kept as releases), listening on
+  `192.168.112.151:8282` only. Build tools are in `~/aivid-build`. The next build there must use a
+  new ID, such as `1.1.0-avaada.4`.
 - **Metrics on the test server are enabled.** `/metrics` answers 401 without the token. The
   token is held by the owner (not in Git or these notes); `sudo aivid-healthctl metrics-token`
   replaces it if lost. Single server only, so no offline alerts; SMTP is not set up yet.
