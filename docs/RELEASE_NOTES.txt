@@ -1,7 +1,54 @@
 AIVID HEALTH MONITOR 1.1.0
-Build 1.1.0-20261009.incidents1 | 9 October 2026
+Changes since build 1.1.0-20261009.incidents1 | December 2026
 
-NEXT BUILD: WIDER HOST SUPPORT
+These features are in build 1.1.0-avaada.10 and later. README.md describes each
+one in full. Notes for the October build follow further down.
+
+NEW: MONITORING AND ALERTS
+- SSH check. Each monitor checks once a minute that SSH answers on its own server,
+  without logging in. It is ON after the upgrade and uses port 22.
+- Optional service checks. Pick common services (HTTP, MySQL, Redis and more) or
+  add any name and TCP port, up to 20 per server. None are checked until chosen.
+- SSH and service problems open a critical incident and send email like other
+  alerts. A port check shows that something is listening, not that it works.
+- Optional alert recipients per server. Alerts go To that server's recipients,
+  with the default recipients in Cc. Without any, the defaults are used as To.
+- SMTP sign-in by username and password, Microsoft 365 (OAuth) or none.
+- Optional Prometheus /metrics page for Grafana on the same port, 8282. It is off
+  until "sudo aivid-healthctl metrics-token" creates a token. See docs/GRAFANA.md.
+
+NEW: DASHBOARD
+- Add a server automatically. Enter the new server's SSH login on the alert
+  sender's dashboard, and it installs the monitor there and pairs it. The SSH
+  password is used once and never saved. This replaces the pairing-code forms.
+  "sudo aivid-healthctl pair-code" is only needed to resume a broken pairing.
+- A lighter theme on every page and a redesigned Server setup page.
+
+NEW: INSTALLING AND BUILDING
+- Debian package. "sudo apt install ./<file>.deb" installs or upgrades the monitor
+  and contains the same signed installer. On a new server, run
+  "sudo aivid-health-setup" afterwards. See docs/DEPLOY.md.
+- tools/make-deb.sh builds the signed .deb and .run on Ubuntu with one command.
+  It was added after 1.1.0-avaada.10 and does not change the monitor.
+- deploy/deploy.sh installs, upgrades or checks many servers over SSH.
+
+BEFORE YOU UPGRADE TO THESE BUILDS
+- If SSH does not use port 22 on a server, set the port under Server setup >
+  Monitoring options right after upgrading it, or 0 to turn the check off.
+  Otherwise a false "SSH service" incident can open.
+- Upgrade every server before switching SMTP to Microsoft 365. An older build
+  ignores that setting and tries a password login.
+- Service checks run only on servers that have a build with this feature.
+- Settings, logins, pairing and history are kept.
+- Upgrade one server at a time: standbys first, the alert sender last.
+
+NOT YET TESTED
+- Real installs on Ubuntu 18.04, 22.04, 24.04, 26.04 or Debian 12: none confirmed.
+- Microsoft 365 sign-in against a real tenant.
+- Reading /metrics from a real Prometheus server.
+- The GitHub Actions build, and deploy.sh against real servers.
+
+WIDER HOST SUPPORT
 Supported hosts are now Ubuntu 18.04, 20.04, 22.04, 24.04 and 26.04, and Debian 12,
 on Linux x86_64 with systemd. The bundled cryptography wheel is the manylinux2014
 build (glibc 2.17 or newer) instead of the manylinux_2_34 build, so the same
@@ -10,7 +57,11 @@ glibc older than 2.17. The service unit adds MemoryLimit=384M so the memory cap
 also applies on cgroup v1 hosts (Ubuntu 18.04/20.04 by default); newer systemd
 logs a harmless warning for it. Ubuntu 18.04 runs systemd 237, which ignores
 RestrictSUIDSGID with a warning; the other hardening settings still apply.
-The notes below for build 1.1.0-20261009.incidents1 describe its own host support.
+
+------------------------------------------------------------------------------
+BUILD 1.1.0-20261009.incidents1 | 9 October 2026
+The notes from here on describe that build, including its own host support.
+------------------------------------------------------------------------------
 
 INCIDENT MANAGEMENT
 The sidebar now opens Incidents. Open means an issue is still awaiting confirmed

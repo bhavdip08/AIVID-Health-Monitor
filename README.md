@@ -5,15 +5,14 @@ The dashboard, pairing and all peer communication share **HTTPS TCP 8282**.
 
 Read docs/RELEASE_NOTES.txt for changes, upgrade steps and compatibility.
 
-This repository contains the complete source from build
-`1.1.0-20261009.incidents1`, plus tests, manuals, release tools and the offline
-dependency files needed to rebuild it. Application source matches that release.
+This repository contains the complete source, plus tests, manuals, release tools and the
+offline dependency files needed to rebuild it.
 
 ## Features
 
 - Host availability, CPU, RAM, local disk and NVIDIA GPU monitoring.
 - SSH service check: each monitor checks once a minute that SSH answers on its own
-  server, and raises an "SSH service" incident after two failed checks in a row.
+  server, and raises an "SSH service" incident if it stays down.
 - Open and Closed / recovered incidents, lifecycle timelines, filters and pagination.
 - Separate notification delivery log with accurate counts across retained history.
 - Dashboard setup, server pairing and optional alert-sender priorities.
@@ -42,39 +41,43 @@ workloads, restart container runtimes or modify firewall rules.
 | `backend/src/aivid_health/static/` | Dashboard HTML, CSS and JavaScript |
 | `installer/src/aivid_installer/` | Installer, setup and service-management commands |
 | `tests/` | Unit and integration tests, fault-injection harnesses and benchmark |
-| `tools/` | Offline build, signing, verification and installer packaging |
-| `packaging/` | Bundled Python, pinned wheels, public verification key and systemd unit |
-| `docs/` | Installation/user manuals, GitHub setup, development guide and verification report |
+| `tools/` | Offline build, signing, verification, and `.run` and `.deb` packaging |
+| `packaging/` | Bundled Python, pinned wheels, public verification key, systemd unit and `.deb` package scripts |
+| `deploy/` | `deploy.sh`: install, upgrade or check many servers over SSH |
+| `docs/` | Deployment, Grafana and development guides, installation/user manuals, release notes |
 
-The original proprietary `LICENSE` is retained. Start with a private repository.
-There are no deployment credentials, node databases or private signing keys in
-this package. Password strings in tests are synthetic test fixtures.
+The original proprietary `LICENSE` is retained. Never commit signing keys, tokens,
+passwords, node databases or `deploy/servers.conf`. Password strings in tests are
+synthetic test fixtures.
 
 ## Install on a server
 
-**Fastest path:** tag a release so GitHub Actions builds the signed installer, then
-run `deploy/deploy.sh install` to install a pre-paired cluster on every server in one
-command. See [docs/DEPLOY.md](docs/DEPLOY.md).
+Build the signed package once on an Ubuntu machine that has the release signing key:
 
-Manual install of a single server:
+```bash
+bash tools/make-deb.sh
+```
 
-Use the signed `AIVID-Health-Monitor.run` and its matching
-checksum, or build a new signed release using the development guide.
+Copy the `.deb` to the server, then install it:
+
+```bash
+sudo apt install ./aivid-health-monitor_BUILD_ID_amd64.deb
+sudo aivid-health-setup      # first install only: asks for the address and login
+```
+
+Later packages update the monitor with the `apt install` command alone. See
+[Debian package](docs/DEPLOY.md#debian-package) for upgrades and removal.
+
+Or use the signed `AIVID-Health-Monitor.run` from the same build, with its checksum:
 
 ```bash
 sha256sum -c AIVID-Health-Monitor.run.sha256
 sudo bash AIVID-Health-Monitor.run
 ```
 
-Or use the Debian package, which contains the same signed installer:
-
-```bash
-sudo apt install ./aivid-health-monitor_BUILD_ID_amd64.deb
-sudo aivid-health-setup      # first install only: asks for the address and login
-```
-To build the package yourself on Ubuntu, run `bash tools/make-deb.sh`.
-Later packages update the monitor with the `apt install` command alone. See
-[Debian package](docs/DEPLOY.md#debian-package) for upgrades and removal.
+**Several servers at once:** `deploy/deploy.sh install` sets up a pre-paired cluster in one
+command. A release can also be built with GitHub Actions. See
+[docs/DEPLOY.md](docs/DEPLOY.md) for both.
 
 Open `https://SERVER_IP:8282`. Allow TCP 8282 between peers and from administrator
 devices. Add more servers from this dashboard: Server setup > *Add a server automatically*. See [the installation manual](docs/AIVID_Health_Monitor_Installation_Manual.docx)
@@ -94,13 +97,13 @@ signature. That step needs `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE_MANIFEST.jso
 in Git, so the script stops at step 1 before changing anything on the server. This
 ensures servers only install code that was signed with your key and has not changed.
 
-Build a signed release first (on GitHub Actions, or locally on Ubuntu; see
+Build a signed release first (locally on Ubuntu, or on GitHub Actions; see
 [docs/DEPLOY.md](docs/DEPLOY.md)), then choose one:
 
 | You want | Do this |
 | --- | --- |
 | Install on several servers | `bash deploy/deploy.sh install <release-folder>` |
-| Install on one server | Copy `AIVID-Health-Monitor.run` to the server and run `sudo bash AIVID-Health-Monitor.run` |
+| Install on one server | Copy the `.deb` or `AIVID-Health-Monitor.run` to the server and follow the steps above |
 | Use `install.sh` itself | Extract the built `aivid-health-*.tar.gz` and run `sudo bash install.sh` inside that extracted folder, not in the clone |
 
 ## Develop and test
@@ -112,16 +115,8 @@ Ubuntu 18.04, 20.04, 22.04, 24.04 and 26.04, and Debian 12, with systemd. The bu
 runtime and wheels need glibc 2.17 or newer. On Ubuntu 18.04/20.04 (cgroup v1) the
 service's memory cap is applied through `MemoryLimit`.
 
-[Release verification](docs/RELEASE_VERIFICATION.txt) describes the unit, interface
-logic and three-node SMTP/lifecycle checks for this build. The report delivered
-beside the installer includes packaged installation and upgrade checks. Browser
-visual testing and production-host validation remain site checks.
-
-## Push to your personal GitHub account
-
-Follow [GitHub setup](docs/GITHUB_SETUP.md). Extract the source ZIP and push the
-folder contents with Git. Do not upload just the ZIP or the `.run` as your source.
-The bundled runtime is larger than GitHub's browser upload limit, so use Git.
+[Release verification](docs/RELEASE_VERIFICATION.txt) records the checks made on the
+October 2026 build, `1.1.0-20261009.incidents1`. It doesn't cover features added since.
 
 ## Alerting limits
 
@@ -137,7 +132,7 @@ Each monitor connects to SSH on its own cluster address (the host in its node UR
 port 22 by default), reads the SSH greeting and disconnects. It never logs in and
 holds no SSH keys or passwords. It checks once a minute while SSH is healthy; after a
 failure it checks again on the next reading and reports a problem only if that check
-fails too. The usual alert rules then apply: three failed readings in a row open a
+fails too. The usual alert rules then apply: by default, three failed readings in a row open a
 critical "SSH service" incident with one email, and recovery sends one more.
 
 - **Change the port or turn the check off:** Server setup → Monitoring options →
@@ -164,8 +159,9 @@ its own list.
 - **How:** the server's own monitor opens a TCP connection to each port on its cluster address
   and on 127.0.0.1, then closes it without sending anything. Once a minute while all answer;
   after a failure, at every collection.
-- **Alerts:** two failed checks in a row open a critical "Service" incident with one email;
-  recovery sends one more. Removing a service closes its open incident.
+- **Alerts:** a service counts as down after two failed checks in a row. The usual alert rules
+  then apply: by default, three such readings in a row open a critical "Service" incident with
+  one email, and recovery sends one more. Removing a service closes its open incident.
 - **Shown in:** the servers table (green, red or grey chips), the server cards on Overview, and
   `aivid_service_up` in `/metrics`.
 - **What it doesn't catch:** a service that accepts connections but doesn't work. A port check
@@ -260,7 +256,7 @@ password login.
 
 ## Dashboard and email customization
 
-Build `1.1.0-20261009.incidents1` uses the configured server names in the dashboard and emails. Immutable server keys remain internal for safe pairing and alert coordination. Login passwords have no minimum length (empty values accepted; maximum 256 characters); existing password hashes and accounts are retained.
+The dashboard and emails use the configured server names. Immutable server keys remain internal for safe pairing and alert coordination. Login passwords have no minimum length (empty values accepted; maximum 256 characters); existing password hashes and accounts are retained.
 
 On the current alert sender dashboard:
 
