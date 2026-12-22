@@ -95,9 +95,9 @@ DEB="aivid-health-monitor_${BUILD_ID}_amd64.deb"
 mv -- "$WORK/out" "dist/$BUILD_ID"
 
 echo
-echo "Done: $PWD/dist/$BUILD_ID/$DEB"
+echo "Done: dist/$BUILD_ID/$DEB"
 echo "Signed with public key SHA-256 $(openssl pkey -in "$KEY" -pubout | sha256sum | cut -d' ' -f1)"
 echo
-echo "Install or upgrade:  sudo apt install $PWD/dist/$BUILD_ID/$DEB"
+echo "Install or upgrade:  sudo apt install ./dist/$BUILD_ID/$DEB"
 echo "New server only:     sudo aivid-health-setup"
 if [[ -n "$CHANGES" ]]; then echo "Reminder: uncommitted changes are not in this build."; fi
