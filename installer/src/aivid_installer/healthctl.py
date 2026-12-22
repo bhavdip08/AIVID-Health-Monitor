@@ -35,7 +35,7 @@ def metrics_token(disable=False, conf_dir=CONF_DIR, group="aivid-health"):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="aivid-healthctl")
-    p.add_argument("command", choices=["status", "start", "stop", "restart", "logs", "verify", "metrics-token"])
+    p.add_argument("command", choices=["status", "start", "stop", "restart", "logs", "verify", "metrics-token", "pair-code"])
     p.add_argument("--disable", action="store_true", help="With metrics-token: turn the /metrics endpoint off")
     args = p.parse_args(argv)
     if args.disable and args.command != "metrics-token":
@@ -44,6 +44,12 @@ def main(argv=None):
         if os.geteuid() != 0:
             p.error("metrics-token requires sudo")
         return metrics_token(args.disable)
+    if args.command == "pair-code":
+        # Only needed to resume an interrupted pairing; adding servers is done from the dashboard.
+        if os.geteuid() != 0:
+            p.error("pair-code requires sudo")
+        return subprocess.call(["runuser", "-u", "aivid-health", "--", "/opt/aivid-health/current/venv/bin/python",
+                                "-m", "aivid_health.cli", "pair-code", "--config", "/etc/aivid-health/node.json"])
     if args.command == "logs":
         return subprocess.call(["journalctl", "-u", "aivid-health", "-n", "100", "--no-pager"])
     if args.command == "verify":

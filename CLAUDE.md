@@ -55,7 +55,7 @@ not because of a code change.
 
 Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, then
 `deploy/deploy.sh install|upgrade|status`). On a server:
-`sudo aivid-healthctl status|logs|restart|verify|metrics-token`.
+`sudo aivid-healthctl status|logs|restart|verify|metrics-token|pair-code`.
 
 ## How we work
 

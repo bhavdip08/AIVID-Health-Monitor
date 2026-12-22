@@ -187,15 +187,9 @@ def main(argv=None):
         print('\nAIVID Health Monitor is installed.\nDashboard: ' + local['url'])
         print('Login ID: ' + username + ' | Use the password you chose (existing login retained on upgrade).')
         print('Data: ' + str(state) + '\nLocal disks are detected automatically.')
-        command = [str(root / 'opt/aivid-health/current/venv/bin/python'), '-m', 'aivid_health.cli', 'pair-code', '--config', str(existing)]
-        if not a.no_systemd: command = ['runuser', '-u', 'aivid-health', '--', *command]
         if len(c['nodes']) == 1:
-            result = subprocess.run(command, capture_output=True, text=True)
-            if result.returncode == 0:
-                print('\nPairing code (private; expires in one hour):\n' + result.stdout.strip())
-                print('The same code is in Dashboard > Setup. Paste it on the current alert sender to add this server.')
-            else:
-                print('Pairing is unavailable while email is enabled or a server change is pending. Open Dashboard > Setup.')
+            print('\nTo add this server to a cluster: on the alert sender dashboard open Server setup >'
+                  ' Add a server automatically and enter this server\'s SSH login. It is paired without reinstalling.')
         else:
             print('This server is already paired. Manage its directory in Dashboard > Setup.')
         print('Public TLS certificate: ' + str(existing.parent / c['cert_file']))

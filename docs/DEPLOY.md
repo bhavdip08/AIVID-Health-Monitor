@@ -124,8 +124,9 @@ bash deploy/deploy.sh status
 
 ## Notes
 - **Try the first rollout on 3 test VMs first.** The pre-paired flow uses the bundled
-  `prepare-cluster.sh`. The dashboard pairing flow is still available if you prefer it.
-- **To add a server to an existing cluster,** pair it in the dashboard (Server setup).
+  `prepare-cluster.sh`. You can also install one server and add the rest from its dashboard.
+- **To add a server to an existing cluster,** use Server setup > *Add a server automatically* on
+  the alert sender's dashboard (see the README).
   `deploy.sh install` refuses to reuse `deploy/cluster/` if a listed server has no config there.
 - **The installer's signature check is never bypassed.** The CI builds from `git archive`,
   so local files cannot get into a release.

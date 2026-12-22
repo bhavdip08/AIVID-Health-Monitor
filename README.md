@@ -65,7 +65,7 @@ sudo bash AIVID-Health-Monitor.run
 ```
 
 Open `https://SERVER_IP:8282`. Allow TCP 8282 between peers and from administrator
-devices. See [the installation manual](docs/AIVID_Health_Monitor_Installation_Manual.docx)
+devices. Add more servers from this dashboard: Server setup > *Add a server automatically*. See [the installation manual](docs/AIVID_Health_Monitor_Installation_Manual.docx)
 and [the user manual](docs/AIVID_Health_Monitor_User_Manual.docx).
 
 **A Git checkout is a development tree, not a signed installation package.**
@@ -179,6 +179,11 @@ from the alert sender's dashboard. No terminal is needed on the new server.
 - **Host key:** the install connection only proceeds if the host key matches the one you confirmed.
 - **Already installed:** a standalone server that already has the monitor is paired without
   reinstalling. Retrying after a failure is safe.
+- **Only way in the dashboard:** the paste-a-pairing-code form was removed. If a pairing is
+  interrupted (the code expired before the server joined), the dashboard shows *Resume pairing*:
+  run `sudo aivid-healthctl pair-code` on the new server and paste the code it prints.
+- **Key-only SSH:** the dashboard logs in with a password. A server that allows only SSH keys
+  needs password login allowed for that user while it is being added.
 - **Needs:** SSH (TCP 22 or your port) and TCP 8282 open from the alert sender to the new
   server; a supported Ubuntu or Debian host; a user that is root or may use sudo. The alert
   sender must run a build that kept its installer (1.1.0-avaada.6 or later): each install now
