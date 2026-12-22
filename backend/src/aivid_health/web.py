@@ -317,6 +317,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
         session(request)
         result = copy.deepcopy(eng.settings())
         result["smtp"]["password_set"] = bool(result["smtp"].pop("password_encrypted"))
+        result["smtp"]["oauth_secret_set"] = bool(result["smtp"].pop("oauth_secret_encrypted", ""))
         return result
 
     @app.post("/api/settings")
@@ -328,9 +329,17 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 raise HTTPException(409, "Save settings on the current alert sender dashboard")
             try:
                 smtp = value["smtp"]
-                password = smtp.pop("password", "")
-                smtp.pop("password_set", None)
-                smtp["password_encrypted"] = cfg.encrypt(password) if password else eng.settings()["smtp"]["password_encrypted"]
+                saved = eng.settings()["smtp"]
+                # Secrets are write-only: blank keeps the saved value; they are never sent back to the browser.
+                for field, stored in (("password", "password_encrypted"), ("oauth_secret", "oauth_secret_encrypted")):
+                    secret = smtp.pop(field, "")
+                    smtp.pop(field + "_set", None)
+                    if not isinstance(secret, str):
+                        raise ValueError("Invalid SMTP secret")
+                    smtp[stored] = cfg.encrypt(secret) if secret else saved.get(stored, "")
+                smtp.setdefault("auth", saved.get("auth", "password"))
+                for field in ("oauth_tenant", "oauth_client_id"):
+                    smtp.setdefault(field, saved.get(field, ""))
                 value = validate_settings(value)
             except (KeyError, ValueError, TypeError, AttributeError) as exc:
                 raise HTTPException(400, "Invalid settings: " + str(exc)) from exc

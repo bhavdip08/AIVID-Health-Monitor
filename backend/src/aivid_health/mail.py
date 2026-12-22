@@ -1,10 +1,16 @@
 """SMTP delivery with explicit treatment of an unknown DATA outcome."""
 from __future__ import annotations
 
+import hashlib
 import html
+import re
 import smtplib
 import ssl
+import threading
+import time
 from datetime import datetime, timezone
+
+import httpx
 from email.message import EmailMessage
 from email.policy import SMTP
 
@@ -13,6 +19,40 @@ class MailError(Exception):
     def __init__(self, message, uncertain=False):
         super().__init__(message)
         self.uncertain = uncertain
+
+
+M365_SCOPE = "https://outlook.office365.com/.default"
+_tokens = {}
+_tokens_lock = threading.Lock()
+
+
+def m365_token(tenant, client_id, secret, *, post=None):
+    """App-only (client credentials) token for SMTP AUTH XOAUTH2, cached until shortly before expiry."""
+    key = (tenant, client_id, hashlib.sha256(secret.encode()).hexdigest())
+    with _tokens_lock:
+        cached = _tokens.get(key)
+        if cached and cached[1] > time.time():
+            return cached[0]
+    url = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"
+    data = {"client_id": client_id, "client_secret": secret, "scope": M365_SCOPE, "grant_type": "client_credentials"}
+    try:
+        if post is None:
+            with httpx.Client(timeout=10, trust_env=False) as client:
+                response = client.post(url, data=data)
+        else:
+            response = post(url, data)
+        body = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise MailError("Microsoft 365 sign-in failed: the token service could not be reached") from exc
+    if response.status_code != 200 or not isinstance(body.get("access_token"), str):
+        # Report Microsoft's error code (for example AADSTS7000215) but never the request or the secret.
+        error = str(body.get("error") or f"HTTP {response.status_code}")[:60]
+        codes = re.findall(r"AADSTS\d+", str(body.get("error_description", "")))
+        raise MailError(f"Microsoft 365 sign-in failed: {error}" + (f" ({codes[0]})" if codes else ""))
+    lifetime = int(body.get("expires_in", 3600))
+    with _tokens_lock:
+        _tokens[key] = (body["access_token"], time.time() + max(60, lifetime - 300))
+    return body["access_token"]
 
 
 def render_email(event, settings, observer, *, preview=False):
@@ -107,8 +147,16 @@ def deliver(event, smtp, password, observer):
         if smtp["security"] == "starttls":
             client.starttls(context=context)
             client.ehlo()
-        if smtp["username"]:
+        auth = smtp.get("auth") or ("password" if smtp["username"] else "none")
+        if auth == "password" and smtp["username"]:
             client.login(smtp["username"], password)
+        elif auth == "oauth_m365":
+            token = m365_token(smtp["oauth_tenant"], smtp["oauth_client_id"], password)
+            xoauth = f"user={smtp['username']}\x01auth=Bearer {token}\x01\x01"
+            # On failure the server sends a 334 challenge; answer it empty to get the final error code.
+            code, _ = client.auth("XOAUTH2", lambda challenge=None: xoauth if challenge is None else "")
+            if code != 235:
+                raise MailError(f"Microsoft 365 rejected the sign-in with code {code}")
         code, _ = client.mail(smtp["sender"])
         if code != 250:
             raise MailError(f"SMTP rejected sender with code {code}")
@@ -131,6 +179,10 @@ def deliver(event, smtp, password, observer):
         raise
     except smtplib.SMTPDataError as exc:
         raise MailError(f"SMTP rejected message with code {exc.smtp_code}") from exc
+    except smtplib.SMTPAuthenticationError as exc:
+        hint = ("; check the app's SMTP.SendAsApp permission and its Exchange service principal and mailbox access"
+                if smtp.get("auth") == "oauth_m365" else "; check the username and password")
+        raise MailError(f"SMTP sign-in rejected with code {exc.smtp_code}{hint}") from exc
     except (OSError, smtplib.SMTPException) as exc:
         # Do not put provider responses, credentials or addresses into logs.
         raise MailError(f"SMTP {type(exc).__name__}", uncertain=in_data) from exc

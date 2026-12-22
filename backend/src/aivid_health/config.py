@@ -45,9 +45,14 @@ DEFAULT_SETTINGS = {
     "hysteresis": 5,
     "smtp": {
         "enabled": False, "host": "", "port": 587, "security": "starttls",
-        "username": "", "password_encrypted": "", "sender": "", "recipients": [],
+        "auth": "password", "username": "", "password_encrypted": "",
+        "oauth_tenant": "", "oauth_client_id": "", "oauth_secret_encrypted": "",
+        "sender": "", "recipients": [],
     },
 }
+
+
+SMTP_AUTH = ("password", "oauth_m365", "none")
 
 
 def canonical(value):
@@ -163,6 +168,25 @@ def validate_settings(value):
         raise ValueError("Use complete email addresses without display names")
     if s["enabled"] and (not s["host"] or not s["recipients"]):
         raise ValueError("SMTP host, sender and recipients are required")
-    if s["security"] == "plain" and s["username"]:
+    if s["auth"] not in SMTP_AUTH:
+        raise ValueError("Authentication must be username and password, Microsoft 365 (OAuth) or none")
+    for field in ("oauth_tenant", "oauth_client_id", "oauth_secret_encrypted", "password_encrypted"):
+        if not isinstance(s[field], str) or len(s[field]) > 4096:
+            raise ValueError("Invalid SMTP field")
+    if s["auth"] == "none":
+        s["username"] = ""
+    elif s["security"] == "plain":
         raise ValueError("SMTP authentication requires TLS or STARTTLS")
+    if s["enabled"] and s["auth"] == "password" and not (s["username"] and s["password_encrypted"]):
+        raise ValueError("Username and password are required for username and password authentication")
+    if s["auth"] == "oauth_m365":
+        if s["oauth_tenant"] and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,99}", s["oauth_tenant"]):
+            raise ValueError("Tenant must be a directory (tenant) ID or a domain such as contoso.onmicrosoft.com")
+        if s["oauth_client_id"] and not re.fullmatch(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}", s["oauth_client_id"]):
+            raise ValueError("Application (client) ID must be a GUID")
+        if s["enabled"]:
+            if not (s["oauth_tenant"] and s["oauth_client_id"] and s["oauth_secret_encrypted"]):
+                raise ValueError("Tenant, application (client) ID and client secret are required for Microsoft 365")
+            if not re.fullmatch(r"[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+", s["username"]):
+                raise ValueError("For Microsoft 365, the username must be the mailbox address that sends alerts")
     return value

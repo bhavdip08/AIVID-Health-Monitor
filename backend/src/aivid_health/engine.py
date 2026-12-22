@@ -25,6 +25,11 @@ from .presentation import normalize_settings, event_view, server_name
 LOG = logging.getLogger("aivid.health")
 
 
+def smtp_secret(smtp):
+    """The encrypted secret for the chosen sign-in: the client secret for Microsoft 365, else the password."""
+    return smtp.get("oauth_secret_encrypted", "") if smtp.get("auth") == "oauth_m365" else smtp["password_encrypted"]
+
+
 def ssh_detail(sample):
     ssh = (sample or {}).get("ssh") or {}
     return ("SSH is not answering on this server (checked locally by its monitor); remote logins may fail. "
@@ -371,7 +376,7 @@ class Engine:
             if not await self.replicate(record):
                 return
             try:
-                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, smtp, self.config.decrypt(smtp["password_encrypted"]), self.config.local["name"])
+                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, smtp, self.config.decrypt(smtp_secret(smtp)), self.config.local["name"])
                 event.update(status="sent", detail_delivery=result["detail"], sent_at=time.time())
             except MailError as exc:
                 event.update(status="uncertain" if exc.uncertain else "retry", detail_delivery=str(exc),

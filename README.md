@@ -18,6 +18,7 @@ dependency files needed to rebuild it. Application source matches that release.
 - Separate notification delivery log with accurate counts across retained history.
 - Dashboard setup, server pairing and optional alert-sender priorities.
 - One majority-elected SMTP sender with durable delivery records.
+- SMTP sign-in by username and password, Microsoft 365 (OAuth) or none.
 - Chosen dashboard login during installation and automatic network selection
   when only one eligible local address exists.
 - Monitor data in `/opt/aivid-healthmonitor/data`.
@@ -134,6 +135,42 @@ critical "SSH service" incident with one email, and recovery sends one more.
   `Connection closed by <server address> port … [preauth]` in the SSH log, about
   1,440 a day. If fail2ban runs in `aggressive` or `ddos` mode, add the server's own
   address to `ignoreip`, or it may block the monitor's checks.
+
+## SMTP sign-in
+
+Under **Email & thresholds → SMTP connection**, choose how the monitor signs in to the
+mail server:
+
+| Authentication | Use it for | Fields |
+|---|---|---|
+| **Username and password** | Most SMTP servers and relays that need a login | Username, password; STARTTLS or TLS |
+| **Microsoft 365 (OAuth)** | Exchange Online, where basic SMTP login is being retired | Mailbox, directory (tenant) ID, application (client) ID, client secret; STARTTLS |
+| **None** | An internal relay that accepts mail from the servers' addresses | No login; any transport, including plain |
+
+Passwords and client secrets are stored encrypted in the replicated settings, never
+shown again in the dashboard, and kept if you leave the field blank when saving.
+
+**Microsoft 365 setup (done once by a Microsoft 365 administrator):**
+
+1. In Microsoft Entra ID, register an application and create a client secret. Note the
+   directory (tenant) ID, the application (client) ID and the secret's *value*.
+2. Under **API permissions**, add *Office 365 Exchange Online → Application permissions →
+   SMTP.SendAsApp*, then grant admin consent.
+3. In Exchange Online PowerShell, register the app and give it the sending mailbox:
+   `New-ServicePrincipal -AppId <client ID> -ObjectId <enterprise application object ID>`, then
+   `Add-MailboxPermission -Identity <mailbox> -User <client ID> -AccessRights FullAccess`.
+4. Make sure SMTP AUTH is allowed for that mailbox:
+   `Set-CASMailbox -Identity <mailbox> -SmtpClientAuthenticationDisabled $false`.
+5. In the dashboard: host `smtp.office365.com`, port `587`, transport STARTTLS,
+   authentication *Microsoft 365 (OAuth)*, the mailbox and the three app values. The
+   sender email is normally the same mailbox. Save, then use **Send test email**.
+
+The monitor uses the OAuth client-credentials flow: no person signs in and nothing
+expires except the client secret, so renew the secret in Entra ID and the dashboard before
+its end date. Every server that can become the alert sender needs outbound HTTPS to
+`login.microsoftonline.com` and TCP 587 to `smtp.office365.com`. Upgrade every server
+before switching to Microsoft 365: an older build ignores the new setting and tries a
+password login.
 
 ## Dashboard and email customization
 
