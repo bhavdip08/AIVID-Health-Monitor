@@ -75,17 +75,19 @@ Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, 
 
 - **Test server:** `avaada@192.168.112.151`, Ubuntu 20.04 (glibc 2.31, cgroup v1). SSH key login
   works; `sudo` needs a password. It also runs Docker, Kubernetes and Elasticsearch: be careful.
-  The monitor is installed there as build `1.1.0-avaada.9` (commit `ff4df0c`: `/metrics`, SSH check,
-  SMTP sign-in choice, per-server alert recipients, adding servers over SSH from the dashboard only,
-  the redesigned Server setup and optional per-server service checks; `.1` to `.8` are kept as
-  releases), listening on `192.168.112.151:8282` only. Build tools are in `~/aivid-build`. The next
-  build there must use a new ID, such as `1.1.0-avaada.10`.
+  The monitor is installed there from the `.deb` as build `1.1.0-avaada.10` (commit `36d2a24`; same
+  features as `.9`), listening on `192.168.112.151:8282` only. Upgrade it with
+  `sudo apt install ./<newer>.deb`, not the `.run`, so `apt` shows the running build. `.1` to `.9` are
+  kept as releases. Build tools are in `~/aivid-build`. The next build there must use a new ID, such as
+  `1.1.0-avaada.11`.
   It keeps its installer at `/opt/aivid-health/current/AIVID-Health-Monitor.run` for the dashboard's
-  "Add a server automatically". A real install onto a second server has not been tested yet. Its SSH check probes port 22 once a minute, which leaves one
+  "Add a server automatically". It is paired with a second monitor at `192.168.111.93:8282`, still on
+  build `.6` on 2026-12-22 (no service checks). Upgrade both for each release. Its SSH check probes port 22 once a minute, which leaves one
   `Connection closed ... [preauth]` line per probe in the SSH log.
 - **Metrics on the test server are enabled.** `/metrics` answers 401 without the token. The
   token is held by the owner (not in Git or these notes); `sudo aivid-healthctl metrics-token`
-  replaces it if lost. Single server only, so no offline alerts; SMTP is not set up yet.
+  replaces it if lost. With two servers, no alerts can be sent while
+  one is offline (no majority); a third server fixes that. SMTP was not set up when last checked.
 - **Release signing key:** `~/.config/aivid-health-release/signing-key.pem` on that server
   (RSA-3072). Public key SHA-256: `86cd135dad967543165cefc251a3bef9d3d6e7b1025b2e7e3d4646784e9f88ea`.
   Every future upgrade must be signed with this key. Its backup is the owner's responsibility.
