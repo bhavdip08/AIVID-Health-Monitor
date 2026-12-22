@@ -49,7 +49,31 @@ DEFAULT_SETTINGS = {
         "oauth_tenant": "", "oauth_client_id": "", "oauth_secret_encrypted": "",
         "sender": "", "recipients": [],
     },
+    # Optional per-server alert recipients, keyed by node ID. Alerts about a server with an
+    # entry go To those addresses with smtp.recipients in Cc; otherwise To smtp.recipients.
+    "server_recipients": {},
 }
+
+EMAIL_RE = r"[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+"
+
+
+def parse_recipients(value):
+    """Accept a list or a comma, semicolon or newline separated string; return a clean list."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = re.split(r"[,;\n]", value)
+    if not isinstance(value, list) or any(not isinstance(a, str) for a in value):
+        raise ValueError("Recipients must be email addresses")
+    result = []
+    for address in (a.strip() for a in value):
+        if address and address.lower() not in (r.lower() for r in result):
+            result.append(address)
+    if len(result) > 30:
+        raise ValueError("At most 30 recipients are supported")
+    if any(len(a) > 254 or not re.fullmatch(EMAIL_RE, a) for a in result):
+        raise ValueError("Use complete email addresses without display names")
+    return result
 
 
 SMTP_AUTH = ("password", "oauth_m365", "none")
@@ -138,6 +162,20 @@ class Config:
         return self.fernet.decrypt(text.encode()).decode() if text else ""
 
 
+def validate_server_recipients(routes):
+    """Node ID -> clean recipient list; servers with an empty list are dropped (they use the defaults)."""
+    if not isinstance(routes, dict) or len(routes) > 64:
+        raise ValueError("Invalid server recipients")
+    result = {}
+    for node_id, addresses in routes.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(node_id)):
+            raise ValueError("Invalid server in server recipients")
+        addresses = parse_recipients(addresses)
+        if addresses:
+            result[node_id] = addresses
+    return result
+
+
 def validate_settings(value):
     value = normalize_settings(json.loads(json.dumps(value, allow_nan=False)))
     validate_presentation(value)
@@ -168,6 +206,7 @@ def validate_settings(value):
         raise ValueError("Use complete email addresses without display names")
     if s["enabled"] and (not s["host"] or not s["recipients"]):
         raise ValueError("SMTP host, sender and recipients are required")
+    value["server_recipients"] = validate_server_recipients(value["server_recipients"])
     if s["auth"] not in SMTP_AUTH:
         raise ValueError("Authentication must be username and password, Microsoft 365 (OAuth) or none")
     for field in ("oauth_tenant", "oauth_client_id", "oauth_secret_encrypted", "password_encrypted"):

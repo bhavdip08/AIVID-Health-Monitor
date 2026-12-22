@@ -19,6 +19,7 @@ dependency files needed to rebuild it. Application source matches that release.
 - Dashboard setup, server pairing and optional alert-sender priorities.
 - One majority-elected SMTP sender with durable delivery records.
 - SMTP sign-in by username and password, Microsoft 365 (OAuth) or none.
+- Optional alert recipients per server (To), with the default recipients in Cc.
 - Chosen dashboard login during installation and automatic network selection
   when only one eligible local address exists.
 - Monitor data in `/opt/aivid-healthmonitor/data`.
@@ -135,6 +136,23 @@ critical "SSH service" incident with one email, and recovery sends one more.
   `Connection closed by <server address> port … [preauth]` in the SSH log, about
   1,440 a day. If fail2ban runs in `aggressive` or `ddos` mode, add the server's own
   address to `ignoreip`, or it may block the monitor's checks.
+
+## Alert recipients by server
+
+Each server can have its own alert email recipients. They're optional:
+
+| Server has its own recipients? | To | Cc |
+|---|---|---|
+| Yes | That server's recipients | The default recipients (Email & thresholds) |
+| No | The default recipients | — |
+
+- **Set them** in Server setup: *Alert email recipients (optional)* when adding a server,
+  or later in *Edit server*. Separate addresses with commas; leave blank to use the defaults.
+  Changing only the recipients doesn't need every server online.
+- **Who sends:** the elected alert sender sends every email, as before. The lists are stored
+  in the shared settings, so a new sender after failover uses them too.
+- **Test emails** always go to the default recipients.
+- **Delivery records** keep the To and Cc lists used for each alert.
 
 ## SMTP sign-in
 

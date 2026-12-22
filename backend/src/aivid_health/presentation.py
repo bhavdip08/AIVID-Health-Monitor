@@ -41,6 +41,8 @@ def normalize_settings(value, legacy_logo=None):
                 result["branding"]["vendor_logo"] = {"data": base64.b64encode(data).decode(), "mime": image_type(data)}
         except (OSError, ValueError):
             pass
+    if "smtp" in result:
+        result.setdefault("server_recipients", {})
     smtp = result.get("smtp")
     if isinstance(smtp, dict) and "auth" not in smtp:
         # Settings saved before the authentication choice existed: a username meant

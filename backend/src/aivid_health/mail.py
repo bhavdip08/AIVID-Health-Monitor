@@ -117,11 +117,23 @@ def render_email(event, settings, observer, *, preview=False):
     return result
 
 
+def envelope_recipients(smtp):
+    """Every To and Cc address once (case-insensitive), in order."""
+    seen, result = set(), []
+    for address in [*smtp["recipients"], *smtp.get("cc", [])]:
+        if address.lower() not in seen:
+            seen.add(address.lower())
+            result.append(address)
+    return result
+
+
 def make_message(event, smtp, observer):
     rendered = render_email(event, smtp, observer)
     message = EmailMessage(policy=SMTP)
     message['From'] = smtp['sender']
     message['To'] = ', '.join(smtp['recipients'])
+    if smtp.get('cc'):
+        message['Cc'] = ', '.join(smtp['cc'])
     message['Subject'] = rendered['subject']
     message['Message-ID'] = f"<{event['id']}@aivid-health.local>"
     message['Date'] = datetime.now(timezone.utc).strftime('%a, %d %b %Y %H:%M:%S +0000')
@@ -161,7 +173,7 @@ def deliver(event, smtp, password, observer):
         if code != 250:
             raise MailError(f"SMTP rejected sender with code {code}")
         accepted, rejected = [], []
-        for address in smtp["recipients"]:
+        for address in envelope_recipients(smtp):
             code, _ = client.rcpt(address)
             (accepted if code in (250, 251) else rejected).append(address)
         if not accepted:

@@ -30,6 +30,17 @@ def smtp_secret(smtp):
     return smtp.get("oauth_secret_encrypted", "") if smtp.get("auth") == "oauth_m365" else smtp["password_encrypted"]
 
 
+def alert_recipients(settings, event):
+    """(To, Cc) for an event: the server's own recipients To with the defaults in Cc,
+    or the defaults To when the server has none. Test emails always go To the defaults."""
+    default = list(settings["smtp"]["recipients"])
+    own = [] if event.get("kind") == "test" else list((settings.get("server_recipients") or {}).get(event.get("node"), []))
+    if not own:
+        return default, []
+    lowered = {a.lower() for a in own}
+    return own, [a for a in default if a.lower() not in lowered]
+
+
 def ssh_detail(sample):
     ssh = (sample or {}).get("ssh") or {}
     return ("SSH is not answering on this server (checked locally by its monitor); remote logins may fail. "
@@ -372,11 +383,15 @@ class Engine:
                 return
             record = self.store.record()
             event = next(e for e in record["events"] if e["id"] == event_id)
-            event.update(status="sending", attempts=event["attempts"] + 1, sender=self.config.node_id, sender_name=self.config.local["name"])
+            to, cc = alert_recipients(settings, event)
+            # Record who it went to, so the delivery log shows the routing that was used.
+            event.update(status="sending", attempts=event["attempts"] + 1, sender=self.config.node_id, sender_name=self.config.local["name"],
+                         mail_to=to, mail_cc=cc)
             if not await self.replicate(record):
                 return
             try:
-                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, smtp, self.config.decrypt(smtp_secret(smtp)), self.config.local["name"])
+                routed = {**smtp, "recipients": to, "cc": cc}
+                result = await asyncio.to_thread(self.sender, {**event_view(self.config, event), "dashboard_url": self.config.local["url"]}, routed, self.config.decrypt(smtp_secret(smtp)), self.config.local["name"])
                 event.update(status="sent", detail_delivery=result["detail"], sent_at=time.time())
             except MailError as exc:
                 event.update(status="uncertain" if exc.uncertain else "retry", detail_delivery=str(exc),

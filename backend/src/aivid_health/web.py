@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__, prometheus
 from .collectors import SSH_PORT
-from .config import Config, validate_settings, monitor_origin
+from .config import Config, parse_recipients, validate_server_recipients, validate_settings, monitor_origin
 from .engine import Engine, authenticate_peer
 from .store import Store
 from .presentation import DEFAULT_BRANDING, DEFAULT_EMAIL, TOKENS, event_view, server_name, logo_bytes, validate_presentation
@@ -290,6 +290,8 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 "listen_port": cfg.data["port"], "disk_mode": "auto", "state_dir": str(cfg.state_dir),
                 "gpu_required": bool(cfg.data.get("gpu_required")), "metrics_seconds": cfg.data.get("metrics_seconds", cfg.interval),
                 "ssh_port": int(cfg.data.get("ssh_port", SSH_PORT)),
+                "server_recipients": eng.settings()["server_recipients"],
+                "default_recipients": eng.settings()["smtp"]["recipients"],
                 "membership": eng.membership.status(), "majority": cfg.majority, "pairable": len(cfg.nodes) == 1,
                 "tls_fingerprint": __import__("aivid_health.membership", fromlist=["fingerprint"]).fingerprint(cfg.cert.read_text())}
 
@@ -489,14 +491,33 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 priority = None if raw_priority is None or raw_priority == "" else raw_priority
                 if priority is not None and (type(priority) is not int or not 1 <= priority <= 100):
                     raise ValueError("Priority must be blank or an integer from 1 to 100")
+                # Optional: blank means alerts for this server go To the default SMTP recipients.
+                recipients = parse_recipients(b.get("recipients")) if "recipients" in b else None
                 if pair:
                     if pair['id'] in cfg.by_id:
                         raise ValueError("This server is already registered")
                     nodes.append({"id": pair["id"], "name": name, "url": pair["url"], "priority": priority, "certificate": pair["certificate"]})
+                    target = pair["id"]
                 else:
                     node = next(n for n in nodes if n["id"] == b["node_id"])
                     url = monitor_origin(b['url']) if cfg.fixed_port else origin(b['url'])
                     node.update(name=name, url=url, priority=priority)
+                    target = node["id"]
+                if recipients is not None and recipients != eng.settings()["server_recipients"].get(target, []):
+                    if not eng.is_leader:
+                        raise ValueError("Save alert recipients on the current alert sender dashboard")
+                    # Check only the recipient lists, so an unrelated SMTP setting can't block this save.
+                    value = eng.settings()
+                    routes = dict(value["server_recipients"])
+                    routes[target] = recipients
+                    value["server_recipients"] = validate_server_recipients(routes)
+                    record = db.record(); record["settings"] = value
+                    if not await eng.replicate(record):
+                        raise ValueError("No quorum; alert recipients could not be saved")
+                    db.audit("server_recipients_updated", target)
+                if not pair and nodes == cfg.nodes:
+                    # Only the recipients changed: no server directory change is needed.
+                    return {"ok": True}
                 return await eng.membership.begin(nodes, pair)
         except Exception as exc:
             detail = str(exc)
