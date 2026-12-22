@@ -79,6 +79,13 @@ def choose_login(credentials_file=None, *, input_fn=input, password_fn=getpass.g
         if credentials_file.stat().st_mode & 0o077:
             raise ValueError('Credentials file must be private: chmod 600 the file before installation')
         values = json.loads(credentials_file.read_text())
+        if 'password_hash' in values:
+            # Copied from another server's dashboard login, so both share one login.
+            hashed = values['password_hash']
+            salt, _, digest = hashed.partition(':') if isinstance(hashed, str) else ('', '', '')
+            if len(salt) != 32 or len(digest) != 128 or any(ch not in '0123456789abcdef' for ch in salt + digest):
+                raise ValueError('Credentials file has an invalid password hash')
+            return validate_username(values['username']), hashed
         return validate_username(values['username']), password_hash(values['password'])
     if not sys.stdin.isatty():
         raise ValueError('Run in a terminal to choose your login ID and password, or use a private --credentials-file')

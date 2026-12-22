@@ -24,6 +24,7 @@ from .presentation import DEFAULT_BRANDING, DEFAULT_EMAIL, TOKENS, event_view, s
 from .mail import render_email
 from .incidents import incident_rows, incident_summary, delivery_summary, resource_label
 from .enrollment import issue, redeem
+from .remote import RemoteError, RemoteJobs, validate_target
 
 
 def validate_username(value):
@@ -474,56 +475,149 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
         except (ValueError, KeyError) as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    def readable(exc):
+        detail = str(exc)
+        for node in sorted(cfg.nodes, key=lambda n: len(n["id"]), reverse=True):
+            detail = detail.replace(node["id"], node["name"])
+        return detail
+
     @app.post("/api/setup/servers")
     async def edit_servers(request: Request):
         session(request)
+        try:
+            return await change_servers(await request.json())
+        except Exception as exc:
+            raise HTTPException(400, readable(exc)[:250]) from exc
+
+    async def change_servers(b):
+        """Add a server (with a pairing code) or edit one. Shared by the form and automatic adding."""
+        async with eng.lock:
+            nodes = copy.deepcopy(cfg.nodes)
+            pair = decode_pair(b["pair_code"]) if b.get("pair_code") else None
+            if pair and cfg.fixed_port:
+                pair['url'] = monitor_origin(pair['url'], explicit=True)
+            name = str(b.get("name", "")).strip()
+            if not 1 <= len(name) <= 80:
+                raise ValueError("Server name must be 1 to 80 characters")
+            raw_priority = b.get("priority")
+            priority = None if raw_priority is None or raw_priority == "" else raw_priority
+            if priority is not None and (type(priority) is not int or not 1 <= priority <= 100):
+                raise ValueError("Priority must be blank or an integer from 1 to 100")
+            # Optional: blank means alerts for this server go To the default SMTP recipients.
+            recipients = parse_recipients(b.get("recipients")) if "recipients" in b else None
+            if pair:
+                if pair['id'] in cfg.by_id:
+                    raise ValueError("This server is already registered")
+                nodes.append({"id": pair["id"], "name": name, "url": pair["url"], "priority": priority, "certificate": pair["certificate"]})
+                target = pair["id"]
+            else:
+                node = next(n for n in nodes if n["id"] == b["node_id"])
+                url = monitor_origin(b['url']) if cfg.fixed_port else origin(b['url'])
+                node.update(name=name, url=url, priority=priority)
+                target = node["id"]
+            if recipients is not None and recipients != eng.settings()["server_recipients"].get(target, []):
+                if not eng.is_leader:
+                    raise ValueError("Save alert recipients on the current alert sender dashboard")
+                # Check only the recipient lists, so an unrelated SMTP setting can't block this save.
+                value = eng.settings()
+                routes = dict(value["server_recipients"])
+                routes[target] = recipients
+                value["server_recipients"] = validate_server_recipients(routes)
+                record = db.record(); record["settings"] = value
+                if not await eng.replicate(record):
+                    raise ValueError("No quorum; alert recipients could not be saved")
+                db.audit("server_recipients_updated", target)
+            if not pair and nodes == cfg.nodes:
+                # Only the recipients changed: no server directory change is needed.
+                return {"ok": True}
+            return await eng.membership.begin(nodes, pair)
+
+    # Add a server automatically: SSH in with the details typed in the dashboard, install, pair.
+    remote_jobs = RemoteJobs()
+    app.state.remote_jobs = remote_jobs
+    remote_tasks = set()
+
+    def remote_target(b):
+        if not eng.is_leader:
+            raise ValueError("Add servers on the current alert sender dashboard")
+        if eng.membership.blocked:
+            raise ValueError("Wait for the current server change to finish")
+        target = validate_target(b)
+        if any(monitor_origin(n["url"], migrate=True) == target["url"] for n in cfg.nodes):
+            raise ValueError("A server with this address is already in the list")
+        return target
+
+    @app.post("/api/setup/remote/check")
+    async def remote_check(request: Request):
+        session(request)
+        try:
+            target = remote_target(await request.json())
+            if remote_jobs.busy():
+                raise ValueError("Another server is being added; wait for it to finish")
+            facts = await asyncio.to_thread(remote_jobs.check, target)
+            db.audit("remote_check", f"{target['username']}@{target['host']}:{target['ssh_port']}")
+            return facts
+        except (ValueError, RemoteError) as exc:
+            raise HTTPException(400, str(exc)[:600]) from exc
+
+    @app.post("/api/setup/remote/install")
+    async def remote_install(request: Request):
+        session(request)
         b = await request.json()
         try:
-            async with eng.lock:
-                nodes = copy.deepcopy(cfg.nodes)
-                pair = decode_pair(b["pair_code"]) if b.get("pair_code") else None
-                if pair and cfg.fixed_port:
-                    pair['url'] = monitor_origin(pair['url'], explicit=True)
-                name = str(b.get("name", "")).strip()
-                if not 1 <= len(name) <= 80:
-                    raise ValueError("Server name must be 1 to 80 characters")
-                raw_priority = b.get("priority")
-                priority = None if raw_priority is None or raw_priority == "" else raw_priority
-                if priority is not None and (type(priority) is not int or not 1 <= priority <= 100):
-                    raise ValueError("Priority must be blank or an integer from 1 to 100")
-                # Optional: blank means alerts for this server go To the default SMTP recipients.
-                recipients = parse_recipients(b.get("recipients")) if "recipients" in b else None
-                if pair:
-                    if pair['id'] in cfg.by_id:
-                        raise ValueError("This server is already registered")
-                    nodes.append({"id": pair["id"], "name": name, "url": pair["url"], "priority": priority, "certificate": pair["certificate"]})
-                    target = pair["id"]
+            target = remote_target(b)
+            fingerprint = str(b.get("fingerprint", ""))
+            if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", fingerprint):
+                raise ValueError("Connect first and confirm the server's SSH host key")
+            name = str(b.get("name", "")).strip()
+            if not 1 <= len(name) <= 80:
+                raise ValueError("Server name must be 1 to 80 characters")
+            priority = None if b.get("priority") in (None, "") else b["priority"]
+            if priority is not None and (type(priority) is not int or not 1 <= priority <= 100):
+                raise ValueError("Priority must be blank or an integer from 1 to 100")
+            if priority is not None and any(n.get("priority") == priority for n in cfg.nodes):
+                raise ValueError("Another server already has this priority")
+            change = {"name": name, "priority": priority}
+            if b.get("recipients"):
+                change["recipients"] = parse_recipients(b["recipients"])
+            if remote_jobs.installer() is None:
+                raise ValueError("This server has no copy of its installer. Upgrade it with a build that keeps one, then try again.")
+            admin = db.get("admin")
+            login = {"username": admin["username"], "password_hash": admin["password_hash"]}
+            job = remote_jobs.start(target, name)
+        except (ValueError, RemoteError) as exc:
+            raise HTTPException(400, str(exc)[:600]) from exc
+        db.audit("remote_install_started", f"{name}: {target['username']}@{target['host']}:{target['ssh_port']}")
+
+        async def run():
+            try:
+                change["pair_code"] = await asyncio.to_thread(remote_jobs.install, target, fingerprint, login)
+                remote_jobs.step(5, "running", "Saving the server change")
+                await change_servers(change)
+                deadline = time.monotonic() + 120
+                while eng.membership.blocked and time.monotonic() < deadline:
+                    await asyncio.sleep(2)
+                if eng.membership.blocked:
+                    remote_jobs.step(5, "done", "Saved. Keep all servers online while the change synchronizes.")
                 else:
-                    node = next(n for n in nodes if n["id"] == b["node_id"])
-                    url = monitor_origin(b['url']) if cfg.fixed_port else origin(b['url'])
-                    node.update(name=name, url=url, priority=priority)
-                    target = node["id"]
-                if recipients is not None and recipients != eng.settings()["server_recipients"].get(target, []):
-                    if not eng.is_leader:
-                        raise ValueError("Save alert recipients on the current alert sender dashboard")
-                    # Check only the recipient lists, so an unrelated SMTP setting can't block this save.
-                    value = eng.settings()
-                    routes = dict(value["server_recipients"])
-                    routes[target] = recipients
-                    value["server_recipients"] = validate_server_recipients(routes)
-                    record = db.record(); record["settings"] = value
-                    if not await eng.replicate(record):
-                        raise ValueError("No quorum; alert recipients could not be saved")
-                    db.audit("server_recipients_updated", target)
-                if not pair and nodes == cfg.nodes:
-                    # Only the recipients changed: no server directory change is needed.
-                    return {"ok": True}
-                return await eng.membership.begin(nodes, pair)
-        except Exception as exc:
-            detail = str(exc)
-            for node in sorted(cfg.nodes, key=lambda n: len(n["id"]), reverse=True):
-                detail = detail.replace(node["id"], node["name"])
-            raise HTTPException(400, detail[:250]) from exc
+                    remote_jobs.step(5, "done", "Added")
+                remote_jobs.finish()
+                db.audit("remote_install_finished", name)
+            except Exception as exc:  # Every failure is shown on the dashboard.
+                remote_jobs.fail(readable(exc) if not isinstance(exc, RemoteError) else exc)
+                db.audit("remote_install_failed", f"{name}: {str(exc)[:200]}")
+            finally:
+                target.update(password="", sudo_password="")
+
+        task = asyncio.create_task(run())
+        remote_tasks.add(task)
+        task.add_done_callback(remote_tasks.discard)
+        return {"job": job}
+
+    @app.get("/api/setup/remote/job")
+    def remote_job(request: Request):
+        session(request)
+        return {"job": remote_jobs.status(), "installer_ready": remote_jobs.installer() is not None}
 
     @app.post("/setup/pair")
     async def accept_pair(request: Request):

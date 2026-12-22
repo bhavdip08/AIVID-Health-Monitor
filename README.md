@@ -17,6 +17,8 @@ dependency files needed to rebuild it. Application source matches that release.
 - Open and Closed / recovered incidents, lifecycle timelines, filters and pagination.
 - Separate notification delivery log with accurate counts across retained history.
 - Dashboard setup, server pairing and optional alert-sender priorities.
+- Add a server from the dashboard: give its SSH login and the monitor is installed
+  and paired automatically.
 - One majority-elected SMTP sender with durable delivery records.
 - SMTP sign-in by username and password, Microsoft 365 (OAuth) or none.
 - Optional alert recipients per server (To), with the default recipients in Cc.
@@ -153,6 +155,35 @@ Each server can have its own alert email recipients. They're optional:
   in the shared settings, so a new sender after failover uses them too.
 - **Test emails** always go to the default recipients.
 - **Delivery records** keep the To and Cc lists used for each alert.
+
+## Add a server automatically
+
+Server setup → *Add a server automatically* installs the monitor on a new server and adds it,
+from the alert sender's dashboard. No terminal is needed on the new server.
+
+1. Enter the server name, its IP address or host name, SSH port, SSH username and password.
+   A sudo password is needed only if it differs from the SSH password. Priority and alert
+   email recipients are optional.
+2. Click **Connect**. The dashboard shows the server's SSH host key, its OS, whether sudo
+   works and whether the monitor is already there. Check the host key on the new server
+   (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), tick the box and click
+   **Install and add server**.
+3. The alert sender copies its own signed installer over SSH, installs it with
+   `--address https://<server>:8282`, gets the pairing code and adds the server. Progress is
+   shown step by step; it takes a few minutes.
+
+- **Login:** the new server gets the same dashboard login as the alert sender (its password
+  hash is copied; there is no new password to remember). Logins are per server afterwards.
+- **Passwords:** the SSH and sudo passwords are used for this connection only. They are never
+  saved, logged or sent anywhere else. The audit log records who was added and from which host.
+- **Host key:** the install connection only proceeds if the host key matches the one you confirmed.
+- **Already installed:** a standalone server that already has the monitor is paired without
+  reinstalling. Retrying after a failure is safe.
+- **Needs:** SSH (TCP 22 or your port) and TCP 8282 open from the alert sender to the new
+  server; a supported Ubuntu or Debian host; a user that is root or may use sudo. The alert
+  sender must run a build that kept its installer (1.1.0-avaada.6 or later): each install now
+  keeps a copy of its `.run` in `/opt/aivid-health/releases/<build>/`.
+- SSH uses the bundled `paramiko` library; nothing is installed on the alert sender's system.
 
 ## SMTP sign-in
 

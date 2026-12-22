@@ -111,6 +111,23 @@ def check_network_migration(state):
             raise ValueError('Finish the pending server change on the previous build before upgrading to port 8282. Keep all members online.')
 
 
+KEPT_INSTALLER = "AIVID-Health-Monitor.run"
+
+
+def keep_installer(target):
+    """Keep the .run this build came from, so the dashboard can install it on new servers."""
+    source = os.environ.get("AIVID_INSTALLER_FILE")
+    if not source:
+        return
+    try:
+        path = Path(source)
+        if path.is_file() and path.stat().st_size < 1024 ** 3:
+            shutil.copyfile(path, target / KEPT_INSTALLER)
+            (target / KEPT_INSTALLER).chmod(0o644)
+    except OSError as exc:
+        print(f"Note: could not keep a copy of the installer ({exc}); adding servers from the dashboard needs it.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="aivid-installer")
     parser.add_argument("--source", type=Path, required=True)
@@ -180,6 +197,7 @@ def main(argv=None):
     for folder in (install, install / 'releases', target):
         clear_acl(folder)
         folder.chmod(0o755)
+    keep_installer(target)
     config_backup = None
     unit_target = root / "etc/systemd/system/aivid-health.service"
     unit_backup = unit_target.read_bytes() if unit_target.exists() else None

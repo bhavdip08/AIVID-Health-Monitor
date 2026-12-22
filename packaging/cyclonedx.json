@@ -389,6 +389,78 @@
       ]
     },
     {
+      "type": "library",
+      "name": "bcrypt",
+      "version": "5.1.0",
+      "purl": "pkg:pypi/bcrypt@5.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ca3a9bbafb9481e6366c4e02f4614dfc9e2fc8fd05182c8f1c18fa0b7b54794a"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aivid:wheel",
+          "value": "bcrypt-5.1.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "invoke",
+      "version": "3.0.3",
+      "purl": "pkg:pypi/invoke@3.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aivid:wheel",
+          "value": "invoke-3.0.3-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "paramiko",
+      "version": "5.1.0",
+      "purl": "pkg:pypi/paramiko@5.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aivid:wheel",
+          "value": "paramiko-5.1.0-py3-none-any.whl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pynacl",
+      "version": "1.6.2",
+      "purl": "pkg:pypi/pynacl@1.6.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "22de65bb9010a725b0dac248f353bb072969c94fa8d6b1f34b87d7953cf7bbe4"
+        }
+      ],
+      "properties": [
+        {
+          "name": "aivid:wheel",
+          "value": "pynacl-1.6.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        }
+      ]
+    },
+    {
       "type": "application",
       "name": "CPython",
       "version": "3.12.13",
