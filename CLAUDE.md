@@ -71,11 +71,11 @@ Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, 
 
 - **Test server:** `avaada@192.168.112.151`, Ubuntu 20.04 (glibc 2.31, cgroup v1). SSH key login
   works; `sudo` needs a password. It also runs Docker, Kubernetes and Elasticsearch: be careful.
-  The monitor is installed there as build `1.1.0-avaada.8` (commit `6e4a6b7`: `/metrics`, SSH check,
+  The monitor is installed there as build `1.1.0-avaada.9` (commit `ff4df0c`: `/metrics`, SSH check,
   SMTP sign-in choice, per-server alert recipients, adding servers over SSH from the dashboard only,
-  and the redesigned Server setup; `.1` to `.7` are kept as releases), listening on
-  `192.168.112.151:8282` only. Build tools are in `~/aivid-build`. The next build there must use a
-  new ID, such as `1.1.0-avaada.9`.
+  the redesigned Server setup and optional per-server service checks; `.1` to `.8` are kept as
+  releases), listening on `192.168.112.151:8282` only. Build tools are in `~/aivid-build`. The next
+  build there must use a new ID, such as `1.1.0-avaada.10`.
   It keeps its installer at `/opt/aivid-health/current/AIVID-Health-Monitor.run` for the dashboard's
   "Add a server automatically". A real install onto a second server has not been tested yet. Its SSH check probes port 22 once a minute, which leaves one
   `Connection closed ... [preauth]` line per probe in the SSH log.
