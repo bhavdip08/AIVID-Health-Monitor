@@ -78,9 +78,11 @@ It prints the command to install the package.
 
 - **Signing key:** `~/.config/aivid-health-release/signing-key.pem`. To use another path, set
   `AIVID_SIGNING_KEY=/path/to/key.pem`. The script never creates a key.
-- **Build ID:** by default the next number after the newest build in `dist/` or installed on this
-  machine, for example `1.1.0-avaada.11` after `1.1.0-avaada.10`. It can't see other servers. If
-  they run something newer, choose the ID: `bash tools/make-deb.sh 1.1.0-avaada.15`.
+- **Version name (build ID):** the script asks for it. Press Enter to accept the suggestion, which
+  is the next number after the newest build in `dist/` or installed on this machine, for example
+  `1.1.0-avaada.11` after `1.1.0-avaada.10`. A name that is invalid or already used there is
+  refused, and you're asked again. It can't see other servers: if they run something newer, type a
+  higher one. To skip the question, give the name: `bash tools/make-deb.sh 1.1.0-avaada.15`.
 - **Uncommitted changes** are listed in a warning and left out of the build.
 
 To install the build on several servers, use its folder as the release folder in the commands

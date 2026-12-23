@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the signed .deb (and .run) on this Ubuntu machine with one command, without GitHub or internet:
-#   bash tools/make-deb.sh              next build ID after the newest one found on this machine
-#   bash tools/make-deb.sh BUILD_ID     a build ID you choose, such as 1.1.0-avaada.11
+#   bash tools/make-deb.sh              asks for the version name; Enter accepts the suggested next one
+#   bash tools/make-deb.sh VERSION      uses this version name, such as 1.1.0-avaada.11, without asking
 # It builds the last commit and writes to dist/BUILD_ID/. No sudo needed; nothing is installed.
 # The key is ~/.config/aivid-health-release/signing-key.pem unless AIVID_SIGNING_KEY names another file.
 set -Eeuo pipefail
@@ -10,7 +10,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 case "${1:-}" in -h|--help) sed -n '2,6s/^# //p' "tools/$(basename -- "${BASH_SOURCE[0]}")"; exit 0;; esac
-(( $# <= 1 )) || die "Give at most one build ID"
+(( $# <= 1 )) || die "Give at most one version name"
 
 [[ "$(uname -sm)" == "Linux x86_64" ]] || die "Run this on Ubuntu or Debian, x86_64"
 for tool in git tar openssl sha256sum dpkg-deb; do
@@ -45,12 +45,37 @@ next_id() {
     echo "$VERSION-local.1"
   fi
 }
-BUILD_ID="${1:-$(next_id)}"
-[[ "$BUILD_ID" =~ ^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*$ ]] ||
-  die "Build ID $BUILD_ID: start with a digit, then use letters, digits, '.' and '-'"
-if known_ids | grep -Fxq -- "$BUILD_ID"; then
-  die "Build ID $BUILD_ID was already used on this machine. Choose a new one."
+# Prints what is wrong with a version name; prints nothing if it can be used.
+id_problem() {
+  if [[ ! "$1" =~ ^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*$ ]]; then
+    echo "'$1' can't be used: start with a digit, then use letters, digits, '.' and '-'"
+  elif known_ids | grep -Fxq -- "$1"; then
+    echo "'$1' was already used on this machine. Choose a new one."
+  fi
+}
+BUILD_ID="${1:-}"
+if [[ -z "$BUILD_ID" ]]; then
+  SUGGESTED="$(next_id)"
+  if [[ -t 0 ]]; then
+    while :; do
+      read -r -p "Version name for this build [$SUGGESTED]: " BUILD_ID || { echo; die "No version name given"; }
+      BUILD_ID="${BUILD_ID:-$SUGGESTED}"
+      PROBLEM="$(id_problem "$BUILD_ID")"
+      [[ -n "$PROBLEM" ]] || break
+      printf '%s\n' "$PROBLEM"
+    done
+  else
+    BUILD_ID="$SUGGESTED"  # No terminal to ask on, for example in a scheduled job.
+  fi
 fi
+PROBLEM="$(id_problem "$BUILD_ID")"
+[[ -z "$PROBLEM" ]] || die "$PROBLEM"
+while read -r id; do
+  if dpkg --compare-versions "$BUILD_ID" lt "$id" 2>/dev/null; then
+    echo "WARNING: $BUILD_ID is older than $id, already on this machine. apt will treat it as a downgrade."
+    break
+  fi
+done < <(known_ids | sort -rV)
 
 CHANGES="$(git status --porcelain)"
 echo "Building $BUILD_ID from commit $(git log -1 --format='%h %s')"

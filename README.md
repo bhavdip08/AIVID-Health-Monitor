@@ -55,7 +55,7 @@ synthetic test fixtures.
 Build the signed package once on an Ubuntu machine that has the release signing key:
 
 ```bash
-bash tools/make-deb.sh
+bash tools/make-deb.sh       # asks for the version name; press Enter for the suggested one
 ```
 
 Copy the `.deb` to the server, then install it:
