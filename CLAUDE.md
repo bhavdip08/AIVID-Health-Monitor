@@ -58,7 +58,7 @@ Test the `.deb` with real packages, no sudo needed (install, upgrade, remove, pu
 `unshare -Urn .venv/bin/python tests/integration_deb.py OLD.deb NEW.deb`.
 
 Build a signed `.deb` and `.run` on Ubuntu from the last commit: `bash tools/make-deb.sh [BUILD_ID]`
-(writes to `dist/<build ID>/`).
+(asks for the build ID if none is given; writes to `dist/<build ID>/`).
 
 Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, then
 `deploy/deploy.sh install|upgrade|status`). On a server:
