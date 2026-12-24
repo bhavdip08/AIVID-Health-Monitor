@@ -57,8 +57,9 @@ not because of a code change.
 Test the `.deb` with real packages, no sudo needed (install, upgrade, remove, purge in a scratch root):
 `unshare -Urn .venv/bin/python tests/integration_deb.py OLD.deb NEW.deb`.
 
-Build a signed `.deb` and `.run` on Ubuntu from the last commit: `bash tools/make-deb.sh [BUILD_ID]`
-(asks for the build ID if none is given; writes to `dist/<build ID>/`).
+Build a signed `.deb` and `.run` on Ubuntu from the last commit: `bash tools/make-deb.sh [NAME]`
+(asks if no name is given; a version like `1.2.0` sets the build ID, any other name only names the
+`.deb` file; writes to `dist/<build ID>/`).
 
 Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, then
 `deploy/deploy.sh install|upgrade|status`). On a server:
