@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the signed .deb (and .run) on this Ubuntu machine with one command, without GitHub or internet:
-#   bash tools/make-deb.sh              asks for the version name; Enter accepts the suggested next one
-#   bash tools/make-deb.sh VERSION      uses this version name, such as 1.1.0-avaada.11, without asking
+#   bash tools/make-deb.sh              asks for a package name; Enter uses the next version number
+#   bash tools/make-deb.sh NAME         uses NAME without asking: any file name, or a version such as 1.2.0
 # It builds the last commit and writes to dist/BUILD_ID/. No sudo needed; nothing is installed.
 # The key is ~/.config/aivid-health-release/signing-key.pem unless AIVID_SIGNING_KEY names another file.
 set -Eeuo pipefail
@@ -10,7 +10,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 case "${1:-}" in -h|--help) sed -n '2,6s/^# //p' "tools/$(basename -- "${BASH_SOURCE[0]}")"; exit 0;; esac
-(( $# <= 1 )) || die "Give at most one version name"
+(( $# <= 1 )) || die "Give at most one package name"
 
 [[ "$(uname -sm)" == "Linux x86_64" ]] || die "Run this on Ubuntu or Debian, x86_64"
 for tool in git tar openssl sha256sum dpkg-deb; do
@@ -32,44 +32,56 @@ known_ids() {
   done
   return 0
 }
+VERSION_FORMAT='^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*$'
+NAME_FORMAT='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
+# The next version number, always newer than every build already on this machine.
 next_id() {
-  local newest
-  newest="$(known_ids | grep -E '^[0-9][0-9.]*-[A-Za-z][A-Za-z0-9]*\.[0-9]+$' | sort -V | tail -n 1 || true)"
-  if [[ "$newest" =~ ^(.*)-([A-Za-z0-9]+)\.([0-9]+)$ ]]; then
-    if [[ "${BASH_REMATCH[1]}" == "$VERSION" ]]; then
-      echo "$VERSION-${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]} + 1))"
-    else
-      echo "$VERSION-${BASH_REMATCH[2]}.1"
-    fi
-  else
-    echo "$VERSION-local.1"
+  local id newest="" label=local next fresh
+  while read -r id; do
+    [[ "$id" =~ $VERSION_FORMAT ]] || continue
+    if [[ -z "$newest" ]] || dpkg --compare-versions "$id" gt "$newest"; then newest="$id"; fi
+  done < <(known_ids)
+  next="$newest-local.1"
+  if [[ "$newest" =~ ^(.*)-([A-Za-z][A-Za-z0-9]*)\.([0-9]+)$ ]]; then
+    label="${BASH_REMATCH[2]}"
+    next="${BASH_REMATCH[1]}-$label.$((10#${BASH_REMATCH[3]} + 1))"
   fi
+  fresh="$VERSION-$label.1"
+  if [[ -z "$newest" ]] || dpkg --compare-versions "$fresh" gt "$newest"; then next="$fresh"; fi
+  echo "$next"
 }
-# Prints what is wrong with a version name; prints nothing if it can be used.
-id_problem() {
-  if [[ ! "$1" =~ ^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*$ ]]; then
-    echo "'$1' can't be used: start with a digit, then use letters, digits, '.' and '-'"
-  elif known_ids | grep -Fxq -- "$1"; then
-    echo "'$1' was already used on this machine. Choose a new one."
-  fi
-}
-BUILD_ID="${1:-}"
-if [[ -z "$BUILD_ID" ]]; then
-  SUGGESTED="$(next_id)"
-  if [[ -t 0 ]]; then
-    while :; do
-      read -r -p "Version name for this build [$SUGGESTED]: " BUILD_ID || { echo; die "No version name given"; }
-      BUILD_ID="${BUILD_ID:-$SUGGESTED}"
-      PROBLEM="$(id_problem "$BUILD_ID")"
-      [[ -n "$PROBLEM" ]] || break
-      printf '%s\n' "$PROBLEM"
+# A version such as 1.2.0 becomes the package version. Any other name only names the .deb file, because
+# Debian versions must start with a digit and can't contain '_'; the version is then numbered automatically.
+# Sets BUILD_ID and DEB, or PROBLEM if the name can't be used.
+use_name() {
+  local name="${1%.deb}" used
+  PROBLEM=""
+  if [[ "$name" =~ $VERSION_FORMAT ]]; then
+    BUILD_ID="$name"
+    DEB="aivid-health-monitor_${BUILD_ID}_amd64.deb"
+    if known_ids | grep -Fxq -- "$BUILD_ID"; then PROBLEM="Version '$name' was already used on this machine. Choose a new one."; fi
+  elif [[ "$name" =~ $NAME_FORMAT ]]; then
+    BUILD_ID="$SUGGESTED"
+    DEB="$name.deb"
+    for used in dist/*/"$DEB"; do
+      if [[ -e "$used" ]]; then PROBLEM="'$DEB' already exists: $used. Choose a new name."; fi
     done
   else
-    BUILD_ID="$SUGGESTED"  # No terminal to ask on, for example in a scheduled job.
+    PROBLEM="'$name' can't be used: start with a letter or digit, then use letters, digits, '.', '_' and '-' (up to 100, no spaces)"
   fi
+}
+SUGGESTED="$(next_id)"
+if [[ -n "${1:-}" || ! -t 0 ]]; then
+  use_name "${1:-$SUGGESTED}"  # Without a terminal to ask on, use the next version number.
+  [[ -z "$PROBLEM" ]] || die "$PROBLEM"
+else
+  while :; do
+    read -r -p "Package name [$SUGGESTED]: " NAME || { echo; die "No package name given"; }
+    use_name "${NAME:-$SUGGESTED}"
+    [[ -n "$PROBLEM" ]] || break
+    printf '%s\n' "$PROBLEM"
+  done
 fi
-PROBLEM="$(id_problem "$BUILD_ID")"
-[[ -z "$PROBLEM" ]] || die "$PROBLEM"
 while read -r id; do
   if dpkg --compare-versions "$BUILD_ID" lt "$id" 2>/dev/null; then
     echo "WARNING: $BUILD_ID is older than $id, already on this machine. apt will treat it as a downgrade."
@@ -78,7 +90,7 @@ while read -r id; do
 done < <(known_ids | sort -rV)
 
 CHANGES="$(git status --porcelain)"
-echo "Building $BUILD_ID from commit $(git log -1 --format='%h %s')"
+echo "Building $DEB (version $BUILD_ID) from commit $(git log -1 --format='%h %s')"
 if [[ -n "$CHANGES" ]]; then
   printf 'WARNING: these uncommitted changes are NOT in this build. Commit them first to include them:\n%s\n' "$CHANGES"
 fi
@@ -111,9 +123,13 @@ git archive HEAD | tar -x -C "$WORK/source"
 echo "[3/4] Creating the installer and the .deb"
 .venv/bin/python "$WORK/source/tools/build_easy_installer.py" "$WORK/out/aivid-health-$BUILD_ID.tar.gz" "$WORK/out/AIVID-Health-Monitor.run" >/dev/null
 .venv/bin/python "$WORK/source/tools/build_deb.py" "$WORK/out/AIVID-Health-Monitor.run" "$WORK/out" >/dev/null
+BUILT="aivid-health-monitor_${BUILD_ID}_amd64.deb"
+if [[ "$DEB" != "$BUILT" ]]; then
+  (cd "$WORK/out" && sha256sum --check --quiet -- "$BUILT.sha256" && mv -- "$BUILT" "$DEB" &&
+    rm -- "$BUILT.sha256" && sha256sum -- "$DEB" >"$DEB.sha256")
+fi
 
 echo "[4/4] Checking the results"
-DEB="aivid-health-monitor_${BUILD_ID}_amd64.deb"
 (cd "$WORK/out" && sha256sum --check --quiet -- *.sha256)
 [[ "$(dpkg-deb -f "$WORK/out/$DEB" Version)" == "$BUILD_ID" ]] || die "The package has the wrong version"
 # Only a complete, checked build reaches dist/.
@@ -121,6 +137,7 @@ mv -- "$WORK/out" "dist/$BUILD_ID"
 
 echo
 echo "Done: dist/$BUILD_ID/$DEB"
+echo "Version shown by apt: $BUILD_ID"
 echo "Signed with public key SHA-256 $(openssl pkey -in "$KEY" -pubout | sha256sum | cut -d' ' -f1)"
 echo
 echo "Install or upgrade:  sudo apt install ./dist/$BUILD_ID/$DEB"
