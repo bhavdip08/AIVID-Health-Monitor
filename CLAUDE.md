@@ -35,6 +35,9 @@ to each other over **one HTTPS port, 8282**, and elect one alert sender by major
   `sudo aivid-healthctl metrics-token` creates a token; only its SHA-256 is stored.
 - **Secrets never go in Git:** signing keys, `deploy/servers.conf`, `deploy/cluster/`,
   tokens, passwords. `.gitignore` covers these; keep it that way.
+- **Nothing customer-specific in what ships:** versions use the neutral form `1.1.0-build.N`, never a
+  customer's name. This file and `.github/` are left out of releases (`tools/build_release.py`); don't put
+  server addresses or customer names in any other file.
 - **Keep the service light:** it's capped at 20% CPU, 384 MiB RAM (`MemoryMax` plus
   `MemoryLimit` for cgroup v1) and 64 tasks. Don't add heavy dependencies.
 
@@ -82,8 +85,8 @@ Build, deploy and operate: see `docs/DEPLOY.md` (GitHub Actions or local build, 
   The monitor is installed there from the `.deb` as build `1.1.0-avaada.10` (commit `36d2a24`; same
   features as `.9`), listening on `192.168.112.151:8282` only. Upgrade it with
   `sudo apt install ./<newer>.deb`, not the `.run`, so `apt` shows the running build. `.1` to `.9` are
-  kept as releases. Build tools are in `~/aivid-build`. The next build there must use a new ID, such as
-  `1.1.0-avaada.11`.
+  kept as releases. Build tools are in `~/aivid-build`. The next build there is `1.1.0-build.13` or higher
+  (it sorts above the older `-avaada.N` IDs, which were in use up to `.12`).
   It keeps its installer at `/opt/aivid-health/current/AIVID-Health-Monitor.run` for the dashboard's
   "Add a server automatically". It is paired with a second monitor at `192.168.111.93:8282`, still on
   build `.6` on 2026-12-22 (no service checks). Upgrade both for each release. Its SSH check probes port 22 once a minute, which leaves one

@@ -172,7 +172,6 @@ form > button { justify-self: start; min-width: 168px; }
 .actions .form-note { margin: 0; flex: 1 1 320px; max-width: 760px; }
 .actions button { min-width: 168px; }
 .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 20px; }
-.fields.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fields label { margin-top: 12px; }
 .fields .span-2 { grid-column: span 2; }
 .panel-intro { max-width: 780px; }
@@ -206,6 +205,7 @@ form > button { justify-self: start; min-width: 168px; }
 .edit-route { display: inline-block; margin-top: 4px; }
 .table-note { margin: 14px 2px 0; color: var(--faint); font-size: 12.5px; }
 .setup-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+.setup-cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .setup-cards .panel { display: flex; flex-direction: column; }
 .setup-cards .panel > form, .setup-cards .panel > .actions { margin-top: auto; }
 .setup-cards .panel > form { margin-top: 6px; }
@@ -237,13 +237,14 @@ form > button { justify-self: start; min-width: 168px; }
   .setup-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 780px) {
-  .fields, .fields.cols-2, .setup-cards { grid-template-columns: 1fr; }
+  .fields, .setup-cards, .setup-cards.two { grid-template-columns: 1fr; }
   .fields .span-2 { grid-column: auto; }
   .actions button, .heading-actions .primary { width: 100%; }
   .setup-heading, .heading-actions { flex-wrap: wrap; }
 }
 .fields { align-items: end; }
-.edit-route { margin-left: 10px; }
+.option-box { margin-bottom: 14px; }
+.option-box .checkbox { align-self: center; }
 .route-to + .route-cc + .edit-route { margin-left: 0; }
 .setup-cards .actions.start button { flex: 1 1 140px; min-width: 0; }
 

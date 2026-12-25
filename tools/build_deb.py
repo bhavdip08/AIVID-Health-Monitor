@@ -33,7 +33,7 @@ def read_installer(path):
 
 
 def deb_version(build_id):
-    """Build IDs such as 1.1.0-avaada.10 are valid Debian versions and sort correctly (.9 before .10)."""
+    """Build IDs such as 1.1.0-build.10 are valid Debian versions and sort correctly (.9 before .10)."""
     if not re.fullmatch(r"[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*", build_id):
         raise ValueError(f"Build ID {build_id} is not a Debian version: start with a digit and use letters, digits, '.' and '-'")
     return build_id

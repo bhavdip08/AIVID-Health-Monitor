@@ -62,10 +62,10 @@ Copy the `.deb` to the server, then install it:
 
 ```bash
 sudo apt install ./aivid-health-monitor_BUILD_ID_amd64.deb
-sudo aivid-health-setup      # first install only: asks for the address and login
 ```
 
-Later packages update the monitor with the `apt install` command alone. See
+On a new server it asks for the dashboard login and finishes the setup. Later packages update
+the monitor without questions. See
 [Debian package](docs/DEPLOY.md#debian-package) for upgrades and removal.
 
 Or use the signed `AIVID-Health-Monitor.run` from the same build, with its checksum:
@@ -135,7 +135,7 @@ failure it checks again on the next reading and reports a problem only if that c
 fails too. The usual alert rules then apply: by default, three failed readings in a row open a
 critical "SSH service" incident with one email, and recovery sends one more.
 
-- **Change the port or turn the check off:** Server setup → Monitoring options →
+- **Change the port or turn the check off:** Server setup → *Edit server* →
   *SSH port to check*. Set `0` to turn it off on that server. The setting is per server.
 - **What it catches:** sshd stopped or crashed, not listening on that address or
   port, or answering with something other than SSH.
@@ -184,6 +184,20 @@ Each server can have its own alert email recipients. They're optional:
 - **Test emails** always go to the default recipients.
 - **Delivery records** keep the To and Cc lists used for each alert.
 
+## Edit a server
+
+Server setup → **Edit** beside a server opens everything about it in one form: name, address,
+alert priority, alert email recipients, monitoring options (metrics interval, SSH port, missing-GPU
+alert) and services.
+
+- **From any dashboard:** if another server is the alert sender, the change is passed on to it.
+- **Priority:** the lowest number becomes the alert sender, so a new priority can move that role to
+  another server within a minute. Each number can be used once.
+- **Name, address and priority** need every server online. While such a change is being saved, **no
+  alert emails are sent**. If a server stops answering in that moment, the page names it and the
+  change finishes when that server is back.
+- **Monitoring options** need only that server online, with a build that has this form.
+
 ## Add a server automatically
 
 Server setup → *Add a server automatically* installs the monitor on a new server and adds it,
@@ -214,7 +228,7 @@ from the alert sender's dashboard. No terminal is needed on the new server.
   needs password login allowed for that user while it is being added.
 - **Needs:** SSH (TCP 22 or your port) and TCP 8282 open from the alert sender to the new
   server; a supported Ubuntu or Debian host; a user that is root or may use sudo. The alert
-  sender must run a build that kept its installer (1.1.0-avaada.6 or later): each install now
+  sender must run a build that kept its installer (December 2026 or later): each install now
   keeps a copy of its `.run` in `/opt/aivid-health/releases/<build>/`.
 - SSH uses the bundled `paramiko` library; nothing is installed on the alert sender's system.
 

@@ -84,14 +84,15 @@ It prints the command to install the package.
     Debian versions must start with a digit and can't contain `_`. `apt` shows that version;
   - **a version,** such as `1.2.0`. It becomes the package version (the build ID).
 
-  To skip the question, give the name: `bash tools/make-deb.sh 1.1.0-avaada.15`.
+  To skip the question, give the name: `bash tools/make-deb.sh 1.1.0-build.15`.
 - **Version number (build ID):** the suggestion is newer than every build in `dist/` or installed on
-  this machine, for example `1.1.0-avaada.11` after `1.1.0-avaada.10`. It can't see other servers: if
+  this machine, for example `1.1.0-build.11` after `1.1.0-build.10`. It always uses the neutral word
+  `build`, because customers see this version. Don't put a customer's name in it. It can't see other servers: if
   they run something newer, type a higher version. Names and versions already used there are refused.
 - **Uncommitted changes** are listed in a warning and left out of the build.
 
 To install the build on several servers, use its folder as the release folder in the commands
-below, for example `bash deploy/deploy.sh install dist/1.1.0-avaada.11`.
+below, for example `bash deploy/deploy.sh install dist/1.1.0-build.11`.
 
 ## First install
 
@@ -128,11 +129,14 @@ with `apt`. One file covers every supported Ubuntu and Debian release, and it ne
 access. `deploy.sh` and *Add a server automatically* keep using the `.run`.
 
 ```bash
-sudo apt install ./aivid-health-monitor_1.1.0-local.1_amd64.deb
-sudo aivid-health-setup
+sudo apt install ./aivid-health-monitor_1.1.0-build.13_amd64.deb
 ```
-- **First install:** the package only unpacks. `aivid-health-setup` then asks for the address and
-  dashboard login. It passes options to the installer, such as `--check`.
+- **First install:** the same command asks for the dashboard login, and for the address if the server
+  has several, then finishes the setup. If it is interrupted, run
+  `sudo dpkg --configure aivid-health-monitor` to continue.
+- **Without a terminal** (automation, or `DEBIAN_FRONTEND=noninteractive`) nobody can choose a login, so
+  the package only unpacks. Finish with `sudo aivid-health-setup`, which also takes installer options
+  such as `--address https://SERVER-IP` and `--credentials-file FILE`.
 - **Upgrade:** `sudo apt install ./<newer>.deb`. The monitor is updated without questions, and
   settings, login, pairing and history are kept. If the new build doesn't start, the previous one
   is restored and `apt` reports an error. Fix the cause and run

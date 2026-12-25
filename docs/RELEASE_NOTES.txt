@@ -1,7 +1,7 @@
 AIVID HEALTH MONITOR 1.1.0
 Changes since build 1.1.0-20261009.incidents1 | December 2026
 
-These features are in build 1.1.0-avaada.10 and later. README.md describes each
+These features are in the packages built from December 2026. README.md describes each
 one in full. Notes for the October build follow further down.
 
 NEW: MONITORING AND ALERTS
@@ -23,27 +23,33 @@ NEW: DASHBOARD
   password is used once and never saved. This replaces the pairing-code forms.
   "sudo aivid-healthctl pair-code" is only needed to resume a broken pairing.
 - A lighter theme on every page and a redesigned Server setup page.
+- Edit a server completely, from any dashboard: name, address, priority, alert
+  recipients, monitoring options and services.
+- Fixed: after a priority change, "Save server" could stay greyed out without a
+  reason, because another server had become the alert sender. Saving now works
+  there too, and a change that has to wait names the server it is waiting for.
 
 NEW: INSTALLING AND BUILDING
 - Debian package. "sudo apt install ./<file>.deb" installs or upgrades the monitor
-  and contains the same signed installer. On a new server, run
-  "sudo aivid-health-setup" afterwards. See docs/DEPLOY.md.
+  and contains the same signed installer. On a new server it asks for the
+  dashboard login and finishes the setup in one step. See docs/DEPLOY.md.
 - tools/make-deb.sh builds the signed .deb and .run on Ubuntu with one command.
-  It was added after 1.1.0-avaada.10 and does not change the monitor.
+  Package versions use the neutral form 1.1.0-build.N.
 - deploy/deploy.sh installs, upgrades or checks many servers over SSH.
 
 BEFORE YOU UPGRADE TO THESE BUILDS
 - If SSH does not use port 22 on a server, set the port under Server setup >
-  Monitoring options right after upgrading it, or 0 to turn the check off.
+  Edit server right after upgrading it, or 0 to turn the check off.
   Otherwise a false "SSH service" incident can open.
 - Upgrade every server before switching SMTP to Microsoft 365. An older build
   ignores that setting and tries a password login.
-- Service checks run only on servers that have a build with this feature.
+- Service checks run only on servers that have a build with this feature. The
+  same goes for changing a server's monitoring options from another dashboard.
 - Settings, logins, pairing and history are kept.
 - Upgrade one server at a time: standbys first, the alert sender last.
 
 NOT YET TESTED
-- Real installs on Ubuntu 18.04, 22.04, 24.04, 26.04 or Debian 12: none confirmed.
+- Real installs on Ubuntu 18.04, 22.04, 26.04 or Debian 12: none confirmed.
 - Microsoft 365 sign-in against a real tenant.
 - Reading /metrics from a real Prometheus server.
 - The GitHub Actions build, and deploy.sh against real servers.

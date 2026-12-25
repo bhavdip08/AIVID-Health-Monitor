@@ -34,21 +34,26 @@ known_ids() {
 }
 VERSION_FORMAT='^[0-9][A-Za-z0-9.]*(-[A-Za-z0-9.]+)*$'
 NAME_FORMAT='^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$'
-# The next version number, always newer than every build already on this machine.
+# The next version number, such as 1.1.0-build.13: always newer than every build already on this
+# machine, and always with the neutral word "build", because customers see it.
 next_id() {
-  local id newest="" label=local next fresh
+  local id candidate newest="" last=0
+  local -a candidates
   while read -r id; do
     [[ "$id" =~ $VERSION_FORMAT ]] || continue
+    if [[ "$id" =~ ^(.*)-[A-Za-z][A-Za-z0-9]*\.([0-9]+)$ && "${BASH_REMATCH[1]}" == "$VERSION" ]] &&
+       (( 10#${BASH_REMATCH[2]} > last )); then last=$((10#${BASH_REMATCH[2]})); fi
     if [[ -z "$newest" ]] || dpkg --compare-versions "$id" gt "$newest"; then newest="$id"; fi
   done < <(known_ids)
-  next="$newest-local.1"
+  candidates=("$VERSION-build.$((last + 1))")
   if [[ "$newest" =~ ^(.*)-([A-Za-z][A-Za-z0-9]*)\.([0-9]+)$ ]]; then
-    label="${BASH_REMATCH[2]}"
-    next="${BASH_REMATCH[1]}-$label.$((10#${BASH_REMATCH[3]} + 1))"
+    candidates+=("${BASH_REMATCH[1]}-build.$((10#${BASH_REMATCH[3]} + 1))"
+                 "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]} + 1))")
   fi
-  fresh="$VERSION-$label.1"
-  if [[ -z "$newest" ]] || dpkg --compare-versions "$fresh" gt "$newest"; then next="$fresh"; fi
-  echo "$next"
+  candidates+=("$newest-build.1")
+  for candidate in "${candidates[@]}"; do
+    if [[ -z "$newest" ]] || dpkg --compare-versions "$candidate" gt "$newest"; then echo "$candidate"; return; fi
+  done
 }
 # A version such as 1.2.0 becomes the package version. Any other name only names the .deb file, because
 # Debian versions must start with a digit and can't contain '_'; the version is then numbered automatically.
@@ -141,5 +146,5 @@ echo "Version shown by apt: $BUILD_ID"
 echo "Signed with public key SHA-256 $(openssl pkey -in "$KEY" -pubout | sha256sum | cut -d' ' -f1)"
 echo
 echo "Install or upgrade:  sudo apt install ./dist/$BUILD_ID/$DEB"
-echo "New server only:     sudo aivid-health-setup"
+echo "A new server asks for the dashboard login during the installation."
 if [[ -n "$CHANGES" ]]; then echo "Reminder: uncommitted changes are not in this build."; fi

@@ -49,7 +49,9 @@ def main(argv=None):
         p.error("Use an RSA release signing key of at least 3072 bits")
     with tempfile.TemporaryDirectory(prefix="aivid-build-") as temp:
         stage = Path(temp) / ("aivid-health-enterprise-" + version)
-        shutil.copytree(source, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git", ".venv", "dist", "*.log", "node.json", "credentials.txt", "*.key", "*.pem", "SHA256SUMS*", "RELEASE_MANIFEST*", "packaging-runtime-cache"))
+        shutil.copytree(source, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git", ".venv", "dist", "*.log", "node.json", "credentials.txt", "*.key", "*.pem", "SHA256SUMS*", "RELEASE_MANIFEST*", "packaging-runtime-cache",
+                                                                      # Internal notes and repository settings are not for customers.
+                                                                      "CLAUDE.md", ".claude", ".github", ".gitignore", ".gitattributes", "GITHUB_SETUP.md"))
         packaging = stage / "packaging"
         runtime = packaging / "runtime"
         runtime.mkdir(parents=True, exist_ok=True)

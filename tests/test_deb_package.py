@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import pty
 import shutil
 import subprocess
 import sys
@@ -36,11 +37,18 @@ def fake_run(folder, build_id="1.1.0-test.2"):
 
 class VersionTests(unittest.TestCase):
     def test_build_ids_that_are_debian_versions(self):
-        for good in ("1.1.0-avaada.10", "1.1.0-ci.1.1.0-2", "1.1.0"):
+        for good in ("1.1.0-build.10", "1.1.0-ci.1.1.0-2", "1.1.0"):
             self.assertEqual(build_deb.deb_version(good), good)
-        for bad in ("avaada.1", "1.1.0_x", "1.1.0-", "1.1.0 1", ""):
+        for bad in ("build.1", "1.1.0_x", "1.1.0-", "1.1.0 1", ""):
             with self.assertRaises(ValueError, msg=bad):
                 build_deb.deb_version(bad)
+
+
+class ReleaseContentTests(unittest.TestCase):
+    def test_internal_notes_are_not_packed_for_customers(self):
+        source = (ROOT / "tools/build_release.py").read_text(encoding="utf-8")
+        for name in ("CLAUDE.md", ".github", ".git", "*.key", "*.pem"):
+            self.assertIn(f'"{name}"', source)
 
 
 @unittest.skipUnless(shutil.which("dpkg-deb") and shutil.which("dpkg"), "needs dpkg")
@@ -76,7 +84,7 @@ class PackageTests(unittest.TestCase):
             build_deb.build(self.run_file, self.tmp / "out")
 
     def test_later_builds_sort_higher(self):
-        for old, new in (("1.1.0-avaada.9", "1.1.0-avaada.10"), ("1.1.0-avaada.10", "1.2.0-avaada.1")):
+        for old, new in (("1.1.0-build.9", "1.1.0-build.10"), ("1.1.0-acme.12", "1.1.0-build.13"), ("1.1.0-build.10", "1.2.0")):
             subprocess.run(["dpkg", "--compare-versions", new, "gt", old], check=True)
 
 
@@ -92,9 +100,14 @@ class ScriptTests(unittest.TestCase):
         subprocess.run(["dpkg-deb", "-x", deb, self.root], check=True)
         subprocess.run(["dpkg-deb", "-e", deb, self.tmp / "control"], check=True)
 
-    def script(self, name, *args, **env):
-        return subprocess.run([self.tmp / "control" / name, *args], capture_output=True, text=True,
-                              env={**os.environ, "DPKG_ROOT": str(self.root), "FAKE_LOG": str(self.log), **env})
+    def script(self, name, *args, stdin=subprocess.DEVNULL, **env):
+        return subprocess.run([self.tmp / "control" / name, *args], capture_output=True, text=True, stdin=stdin,
+                              env={**os.environ, "DEBIAN_FRONTEND": "", "DPKG_ROOT": str(self.root), "FAKE_LOG": str(self.log), **env})
+
+    def terminal(self):
+        ends = pty.openpty()
+        for end in ends: self.addCleanup(os.close, end)
+        return ends[1]
 
     def put(self, path, text="x"):
         path = self.root / path
@@ -109,11 +122,23 @@ class ScriptTests(unittest.TestCase):
         current.unlink(missing_ok=True)
         current.symlink_to(self.root / "opt/aivid-health/releases" / build)
 
-    def test_new_server_is_only_told_to_run_setup(self):
-        r = self.script("postinst", "configure")
+    def test_new_server_is_set_up_by_the_installation_itself(self):
+        r = self.script("postinst", "configure", stdin=self.terminal())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("sudo aivid-health-setup", r.stdout)
-        self.assertFalse(self.log.exists())
+        self.assertEqual(self.log.read_text().split(), ["--prefix", str(self.root), "--no-systemd"])
+        self.assertNotIn("aivid-health-setup", r.stdout + r.stderr)
+
+    def test_unfinished_setup_fails_the_package_so_it_can_be_retried(self):
+        r = self.script("postinst", "configure", stdin=self.terminal(), FAKE_EXIT="1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("dpkg --configure aivid-health-monitor", r.stderr)
+
+    def test_unattended_installation_never_guesses_a_login(self):
+        for options in ({}, {"stdin": self.terminal(), "DEBIAN_FRONTEND": "noninteractive"}):
+            r = self.script("postinst", "configure", **options)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("sudo aivid-health-setup", r.stdout)
+            self.assertFalse(self.log.exists())
 
     def test_existing_monitor_is_updated_without_questions(self):
         self.installed()
@@ -127,10 +152,10 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("was not updated", r.stderr)
 
-    def test_unfinished_setup_is_left_for_the_setup_command(self):
+    def test_interrupted_setup_is_asked_again(self):
         self.put("etc/aivid-health/node.json")      # no data and no active release
-        self.assertIn("aivid-health-setup", self.script("postinst", "configure").stdout)
-        self.assertFalse(self.log.exists())
+        self.assertEqual(self.script("postinst", "configure", stdin=self.terminal()).returncode, 0)
+        self.assertTrue(self.log.exists())
 
     def test_going_back_to_an_earlier_build_is_refused_before_unpacking(self):
         self.assertEqual(self.script("preinst", "install").returncode, 0)
