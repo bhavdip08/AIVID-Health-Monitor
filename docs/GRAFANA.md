@@ -55,7 +55,7 @@ scrape_configs:
       ca_file: /etc/prometheus/aivid-cluster-ca.crt
     static_configs:
       - targets:
-          - 192.168.112.151:8282
+          - 10.0.0.11:8282
           # - <server-2-ip>:8282
           # - <server-3-ip>:8282
 ```

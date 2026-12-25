@@ -1,5 +1,5 @@
 #!/bin/sh
-# First-time setup after installing the package: asks for the address and dashboard login.
+# Installing the package in a terminal already does this. Use it after an unattended installation.
 # Options are passed to the signed installer, e.g. --check, --address URL, --credentials-file FILE.
 set -e
 BASE="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"

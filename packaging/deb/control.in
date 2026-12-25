@@ -10,5 +10,5 @@ Description: server health monitoring with coordinated email alerts
  Monitors availability, CPU, memory, disks, NVIDIA GPUs, SSH and chosen TCP
  services on 1 to 32 servers, and elects one server to send email alerts.
  .
- Carries the signed offline installer. After the first installation run
- "sudo aivid-health-setup". Later packages update the monitor directly.
+ Carries the signed offline installer. The first installation asks for the
+ dashboard login; later packages update the monitor without questions.

@@ -16,7 +16,7 @@ class MailTransportTests(unittest.TestCase):
         event = dict(id='wire-regression', node_name=name, metric=metric,
                      kind=kind, severity=severity, created_at=1791112893,
                      title='Health check', detail='Usage is 76.9% < 95%.\nReview A & B.',
-                     dashboard_url='https://192.168.112.251:8282')
+                     dashboard_url='https://192.0.2.25:8282')
         settings = dict(host='smtp.example.test', port=25, security='plain',
                         username='', sender='monitor@example.com',
                         recipients=['ops@example.com'],

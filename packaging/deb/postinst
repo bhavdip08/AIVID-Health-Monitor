@@ -1,7 +1,7 @@
 #!/bin/sh
 # An existing monitor is updated by its own signed installer, which verifies the release and
-# restores the previous build if the new one does not start. A new server is set up separately,
-# because a package must not stop to ask for an address and a password.
+# restores the previous build if the new one does not start. On a new server the same installer
+# asks for the dashboard login (and the address, if there are several) and finishes the setup.
 set -e
 ROOT="${DPKG_ROOT:-}"
 RUN="$ROOT/usr/lib/aivid-health-monitor/AIVID-Health-Monitor.run"
@@ -17,11 +17,19 @@ case "$1" in
         echo "After fixing the cause, run: sudo dpkg --configure aivid-health-monitor" >&2
         exit 1
       fi
+    elif [ -t 0 ] && [ "${DEBIAN_FRONTEND:-}" != noninteractive ]; then
+      set --
+      if [ -n "$ROOT" ]; then set -- --prefix "$ROOT" --no-systemd; fi
+      if ! bash "$RUN" "$@"; then
+        echo "The setup did not finish; see the message above." >&2
+        echo "To try again, run: sudo dpkg --configure aivid-health-monitor" >&2
+        echo "To give the address yourself: sudo aivid-health-setup --address https://SERVER-IP" >&2
+        exit 1
+      fi
     else
-      echo
-      echo "AIVID Health Monitor is unpacked but not set up yet. To finish, run:"
-      echo "  sudo aivid-health-setup"
-      echo
+      # Nobody can answer here (automation), and a login must never be guessed.
+      echo "AIVID Health Monitor is installed without a login, because there is no terminal to ask on."
+      echo "Choose one with: sudo aivid-health-setup"
     fi
     ;;
 esac
