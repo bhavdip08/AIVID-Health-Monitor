@@ -17,6 +17,7 @@ import secrets
 import ssl
 import time
 from urllib.parse import urlsplit
+import httpx
 from .config import Config, canonical, monitor_origin
 
 FIELDS = ('cluster_id', 'peer_secret', 'encryption_key', 'auth_fingerprint', 'nodes',
@@ -133,7 +134,7 @@ class Membership:
         state = self.db.get('membership', {})
         return {'stage': state.get('stage', 'ready'), 'generation': self.cfg.data.get('generation', 0),
                 'pending': self.blocked, 'error': self.error, 'can_resume_pair': self.blocked and bool(state.get('pair')),
-                'message': 'Waiting for all servers to finish the saved configuration change. Keep every server online.' if self.blocked else ''}
+                'message': 'Saving the last change on every server. No alert emails are sent until it finishes, so keep every server online.' if self.blocked else ''}
 
     def pairing_code(self, url, rotate=True):
         return issue_pairing_code(self.cfg, self.db, url, rotate=rotate)['code']
@@ -248,6 +249,19 @@ class Membership:
         self.error = ''
         return {'pending': True, 'message': 'Replacement pairing code saved; the original server change will resume'}
 
+    async def ask(self, node, path, payload=None):
+        """Call another server; a failure names it, so the dashboard can say who is being waited for."""
+        try:
+            return await self.eng.request_node(node, path, payload)
+        except httpx.HTTPStatusError as exc:
+            try:
+                detail = str(exc.response.json()['detail'])
+            except (ValueError, KeyError, TypeError):
+                detail = f'answered with error {exc.response.status_code}'
+            raise ValueError(f"{node['name']}: {detail}") from exc
+        except httpx.HTTPError as exc:
+            raise ValueError(f"{node['name']} is not answering at {node['url']}") from exc
+
     def validate_ports(self, nodes):
         if self.cfg.fixed_port:
             for node in nodes:
@@ -263,7 +277,7 @@ class Membership:
         for n in self.cfg.nodes:
             if n['id'] != self.cfg.node_id:
                 candidate = next(item for item in nodes if item['id'] == n['id'])
-                answer = await self.eng.request_node({**n, 'url': candidate['url']}, '/peer/membership')
+                answer = await self.ask({**n, 'url': candidate['url']}, '/peer/membership')
                 if answer.get('node_id') != n['id']:
                     raise ValueError('The address belongs to a different server')
                 if answer.get('pending'):
@@ -273,7 +287,7 @@ class Membership:
                 next(item for item in nodes if item['id'] == n['id'])['certificate'] = self.cfg.cert.read_text()
         for node in nodes:
             if node['id'] != self.cfg.node_id and node['id'] in self.cfg.by_id and node['url'] != self.cfg.by_id[node['id']]['url']:
-                answer = await self.eng.request_node(node, '/peer/snapshot')
+                answer = await self.ask(node, '/peer/snapshot')
                 if answer.get('node_id') != node['id']:
                     raise ValueError('The new address does not identify this server')
         if pair:
@@ -307,24 +321,24 @@ class Membership:
                 for n in p['target']['nodes']:
                     if n['id'] in acks:
                         continue
-                    answer = await self.eng.request_node(n, '/peer/reconfigure', {'op': 'prepare', 'proposal': p})
+                    answer = await self.ask(n, '/peer/reconfigure', {'op': 'prepare', 'proposal': p})
                     acks[n['id']], records[n['id']] = answer['ack'], answer['record']
                 best = max((records[n] for n in p['old']), key=lambda r: (r['epoch'], r['revision']))
                 await self.commit(p, acks, best)
                 state = self.db.get('membership')
-            complete = True
+            waiting = []
             for n in p['target']['nodes']:
                 if n['id'] == self.cfg.node_id:
                     continue
                 try:
-                    await self.eng.request_node(n, '/peer/reconfigure', {'op': 'commit', 'proposal': p,
+                    await self.ask(n, '/peer/reconfigure', {'op': 'commit', 'proposal': p,
                                                 'acks': state['proof'], 'record': state['committed_record']})
                 except Exception:
-                    complete = False
-            if complete:
+                    waiting.append(n['name'])
+            if not waiting:
                 state['propagated'] = True; self.db.put('membership', state)
-            self.error = '' if complete else 'Waiting for a server to accept the committed configuration'
+            self.error = 'Waiting for ' + ', '.join(waiting) + ' to accept the saved change' if waiting else ''
         except Exception as exc:
-            self.error = 'Configuration sync paused: ' + str(exc)[:160]
+            self.error = 'Change paused: ' + (str(exc) or type(exc).__name__)[:200]
         finally:
             self.running = False

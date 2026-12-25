@@ -131,7 +131,7 @@ class Engine:
         return {"node_id": self.config.node_id, "sample": self.sample, "tick_at": self.last_tick,
                 "leader": self.leader, "quorum": self.quorum, "leader_active": self.is_leader,
                 "vote": vote if time.monotonic() < self.store.vote_deadline else {},
-                "record_revision": self.store.record()["revision"],
+                "record_revision": self.store.record()["revision"], "options": self.config.options,
                 "observations": {key: {"misses": p["misses"], "last_seen": p["last_seen"],
                     "status": p["status"]} for key, p in self.peers.items()}}
 
@@ -143,7 +143,7 @@ class Engine:
     async def request(self, node_id, path, payload=None):
         return await self.request_node(self.config.by_id[node_id], path, payload)
 
-    async def request_node(self, node, path, payload=None):
+    async def request_node(self, node, path, payload=None, timeout=None):
         body = canonical(payload) if payload is not None else b""
         method = "POST" if payload is not None else "GET"
         headers = signed_headers(self.config, method, path, body)
@@ -156,7 +156,8 @@ class Engine:
                 self.clients[key] = httpx.AsyncClient(verify=pinned_context(node["certificate"]), timeout=self.config.timeout, trust_env=False, follow_redirects=False)
             client = self.clients[key]
         async with self.semaphore:
-            r = await client.request(method, node["url"].rstrip("/") + path, content=body, headers=headers)
+            r = await client.request(method, node["url"].rstrip("/") + path, content=body, headers=headers,
+                                     **({"timeout": timeout} if timeout else {}))
         r.raise_for_status()
         if len(r.content) > 4_000_000:
             raise ValueError("Peer response too large")
@@ -283,11 +284,13 @@ class Engine:
         for n in sorted(self.config.nodes, key=self.config.priority_key):
             if n["id"] == self.config.node_id:
                 row = {"status": "online" if self.sample else "starting", "last_seen": self.last_tick or None,
-                       "sample": self.sample, "misses": 0}
+                       "sample": self.sample, "misses": 0, "options": self.config.options}
             else:
                 p = self.peers[n["id"]]
                 row = {"status": p["status"], "last_seen": p["last_seen"], "sample": (p["snapshot"] or {}).get("sample"),
-                       "misses": p["misses"], "error": p["error"]}
+                       "misses": p["misses"], "error": p["error"],
+                       # Only a server that answers now can be changed; older builds don't report options.
+                       "options": None if p["misses"] else (p["snapshot"] or {}).get("options")}
                 if row["status"] == "unreachable":
                     for other, observation in self.peers.items():
                         if other == n["id"] or observation["misses"] or observation["status"] != "online":

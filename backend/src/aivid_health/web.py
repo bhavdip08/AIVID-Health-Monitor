@@ -11,13 +11,14 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, prometheus
 from .collectors import SSH_PORT
-from .config import Config, parse_recipients, validate_server_recipients, validate_server_services, validate_services, validate_settings, monitor_origin
+from .config import Config, parse_recipients, validate_server_recipients, validate_server_services, validate_options, validate_services, validate_settings, monitor_origin
 from .engine import Engine, authenticate_peer
 from .store import Store
 from .presentation import DEFAULT_BRANDING, DEFAULT_EMAIL, TOKENS, event_view, server_name, logo_bytes, validate_presentation
@@ -420,28 +421,26 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
 
     from .membership import decode_pair, origin, issue_pairing_code, current_pairing_code
 
+    def apply_options(options):
+        """Save this server's own monitoring options; call with eng.lock held."""
+        if eng.membership.blocked:
+            raise ValueError("Wait for the server change to finish")
+        changes = {"disk_mode": "auto", "history_seconds": max(60, options["metrics_seconds"]), **options}
+        db.put("config_override", {**db.get("config_override", {}), **changes})
+        cfg.apply(changes)
+        eng.sample = None
+        db.audit("local_settings_updated")
+
     @app.post("/api/setup/local")
     async def local_settings(request: Request):
         session(request)
         b = await request.json()
         try:
-            seconds = int(b.get("metrics_seconds", 30))
             if "disk_paths" in b:
                 raise ValueError("Disk monitoring is automatic; reload the dashboard")
-            if not 10 <= seconds <= 300 or type(b.get("gpu_required")) is not bool:
-                raise ValueError("Metrics interval must be 10 to 300 seconds")
-            changes = {"disk_mode": "auto", "gpu_required": b["gpu_required"], "metrics_seconds": seconds, "history_seconds": max(60, seconds)}
-            if "ssh_port" in b:
-                if type(b["ssh_port"]) is not int or not 0 <= b["ssh_port"] <= 65535:
-                    raise ValueError("SSH port must be 0 (off) or 1 to 65535")
-                changes["ssh_port"] = b["ssh_port"]
+            changes = validate_options({**cfg.options, **{k: b[k] for k in cfg.options if k in b}})
             async with eng.lock:
-                if eng.membership.blocked:
-                    raise ValueError("Wait for the server change to finish")
-                db.put("config_override", {**db.get("config_override", {}), **changes})
-                cfg.apply(changes)
-                eng.sample = None
-            db.audit("local_settings_updated")
+                apply_options(changes)
             return {"ok": True}
         except (ValueError, TypeError) as exc:
             raise HTTPException(400, str(exc)) from exc
@@ -486,9 +485,71 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
     async def edit_servers(request: Request):
         session(request)
         try:
-            return await change_servers(await request.json())
+            b = await request.json()
+            sender = eng.leader
+            if not eng.is_leader and sender in cfg.by_id and sender != cfg.node_id and not b.get("pair_code"):
+                return await forward_edit(cfg.by_id[sender], b)
+            return await change_servers(b)
         except Exception as exc:
             raise HTTPException(400, readable(exc)[:250]) from exc
+
+    async def ask_server(node, path, body, old_build):
+        """POST to another server and turn its answer into a message the administrator can act on."""
+        try:
+            return await eng.request_node(node, path, body, timeout=10)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                raise ValueError(old_build) from exc
+            try:
+                detail = str(exc.response.json()["detail"])
+            except (ValueError, KeyError, TypeError):
+                detail = f"{node['name']} answered with error {exc.response.status_code}"
+            raise ValueError(detail) from exc
+        except httpx.HTTPError as exc:
+            raise ValueError(f"{node['name']} is not answering at {node['url']}") from exc
+
+    async def forward_edit(node, b):
+        # Only the alert sender may change the cluster, but that role moves (a new priority moves it),
+        # so an edit made on any dashboard is handed to the current sender.
+        return await ask_server(node, "/peer/servers", b,
+                                f"{node['name']} is the alert sender and runs an older build. Save on its dashboard: {node['url']}")
+
+    @app.post("/peer/servers")
+    async def forwarded_edit(request: Request):
+        owner = await peer(request)
+        try:
+            b = await request.json()
+            if b.get("pair_code"):
+                raise ValueError("Add servers on the alert sender dashboard")
+            db.audit("server_edit_forwarded", owner)
+            return await change_servers(b)
+        except Exception as exc:
+            raise HTTPException(400, readable(exc)[:250]) from exc
+
+    @app.post("/peer/options")
+    async def peer_options(request: Request):
+        await peer(request)
+        try:
+            options = validate_options(await request.json())
+            async with eng.lock:
+                apply_options(options)
+            return {"ok": True}
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(400, str(exc)[:250]) from exc
+
+    async def change_options(node_id, options):
+        if node_id == cfg.node_id:
+            if options != cfg.options:
+                apply_options(options)
+            return
+        node, known = cfg.by_id[node_id], eng.peers[node_id]
+        if options == (known["snapshot"] or {}).get("options"):
+            return
+        await ask_server(node, "/peer/options", options,
+                         f"{node['name']} runs an older build. Upgrade it to change its monitoring options from here.")
+        if known["snapshot"]:
+            known["snapshot"]["options"] = options
+        db.audit("server_options_updated", node_id)
 
     async def change_servers(b):
         """Add a server (with a pairing code) or edit one. Shared by the form and automatic adding."""
@@ -507,6 +568,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
             # Optional: blank means alerts for this server go To the default SMTP recipients.
             recipients = parse_recipients(b.get("recipients")) if "recipients" in b else None
             services = validate_services(b.get("services")) if "services" in b else None
+            options = validate_options(b["options"]) if b.get("options") else None
             if pair:
                 if pair['id'] in cfg.by_id:
                     raise ValueError("This server is already registered")
@@ -517,9 +579,15 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 url = monitor_origin(b['url']) if cfg.fixed_port else origin(b['url'])
                 node.update(name=name, url=url, priority=priority)
                 target = node["id"]
+            holder = next((n for n in nodes if n["id"] != target and priority is not None and n.get("priority") == priority), None)
+            if holder:
+                raise ValueError(f"Priority {priority} is already used by {holder['name']}. Choose another number, or change {holder['name']} first.")
+            if options is not None and not pair:
+                # First, because it fails cleanly while that server is offline.
+                await change_options(target, options)
             if recipients is not None and recipients != eng.settings()["server_recipients"].get(target, []):
                 if not eng.is_leader:
-                    raise ValueError("Save alert recipients on the current alert sender dashboard")
+                    raise ValueError("No alert sender is active, so alert recipients can't be saved yet")
                 # Check only the recipient lists, so an unrelated SMTP setting can't block this save.
                 value = eng.settings()
                 routes = dict(value["server_recipients"])
@@ -531,7 +599,7 @@ def create_app(config_path=None, *, config=None, store=None, engine=None, start_
                 db.audit("server_recipients_updated", target)
             if services is not None and services != eng.settings()["server_services"].get(target, []):
                 if not eng.is_leader:
-                    raise ValueError("Save monitored services on the current alert sender dashboard")
+                    raise ValueError("No alert sender is active, so monitored services can't be saved yet")
                 value = eng.settings()
                 lists = dict(value["server_services"])
                 lists[target] = services

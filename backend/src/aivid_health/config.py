@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
+from .collectors import SSH_PORT
 from .presentation import DEFAULT_BRANDING, DEFAULT_EMAIL, normalize_settings, validate_presentation
 
 HTTPS_PORT = 8282
@@ -154,6 +155,12 @@ class Config:
         return (p is None, p if p is not None else index, node["id"])
 
     @property
+    def options(self):
+        """Monitoring options each server keeps for itself."""
+        return {"metrics_seconds": self.data.get("metrics_seconds", self.interval),
+                "ssh_port": int(self.data.get("ssh_port", SSH_PORT)), "gpu_required": bool(self.data.get("gpu_required"))}
+
+    @property
     def majority(self):
         return len(self.nodes) // 2 + 1
 
@@ -180,6 +187,18 @@ def validate_server_recipients(routes):
         if addresses:
             result[node_id] = addresses
     return result
+
+
+def validate_options(value):
+    """One server's monitoring options: metrics interval, SSH port to check and the GPU alert."""
+    if not isinstance(value, dict) or set(value) != {"metrics_seconds", "ssh_port", "gpu_required"}:
+        raise ValueError("Invalid monitoring options")
+    seconds, port, gpu = value["metrics_seconds"], value["ssh_port"], value["gpu_required"]
+    if type(seconds) not in (int, float) or not 10 <= seconds <= 300 or type(gpu) is not bool:
+        raise ValueError("Metrics interval must be 10 to 300 seconds")
+    if type(port) is not int or not 0 <= port <= 65535:
+        raise ValueError("SSH port must be 0 (off) or 1 to 65535")
+    return {"metrics_seconds": seconds, "ssh_port": port, "gpu_required": gpu}
 
 
 def validate_services(services):
